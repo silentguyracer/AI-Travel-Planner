@@ -142,4 +142,5 @@ export interface TripGenerationRequest {
   specificInterests?: string;
   customApiKey?: string;
   originCity?: string;
+  multiCityStops?: { city: string; days: number }[];
 }

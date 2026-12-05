@@ -18,6 +18,12 @@ export async function generateTripWithAI(params: TripGenerationRequest): Promise
 
     const companionText = params.companion ? params.companion : 'solo/general';
     const interestsText = params.specificInterests ? `Special traveler preferences/requests: "${params.specificInterests}"` : '';
+    const multiCityText =
+      params.multiCityStops && params.multiCityStops.length > 1
+        ? `Multi-City Expedition Legs (allocate exact days in sequence): ${params.multiCityStops
+            .map((s, idx) => `Leg ${idx + 1}: ${s.city} (${s.days} day${s.days > 1 ? 's' : ''})`)
+            .join(' -> ')}`
+        : '';
 
     const systemPrompt = `You are a world-class luxury and budget travel curator and local guide.
 Your goal is to generate a comprehensive, highly realistic, tailored travel plan in valid JSON format.
@@ -41,7 +47,7 @@ Strict requirements:
 
     const userPrompt = `Generate a ${params.duration}-day travel plan for:
 Destination: ${params.destination}
-Budget Tier: ${params.budget}
+${multiCityText ? multiCityText + '\n' : ''}Budget Tier: ${params.budget}
 Companion: ${companionText}
 Travel Styles / Vibes: ${travelStylesText}
 ${interestsText}
@@ -275,22 +281,52 @@ export function generateFallbackTrip(params: TripGenerationRequest): TripPlan {
     }
   }
 
+  // Map each day to its city leg if multiCityStops are provided
+  const getCityForDay = (dayNum: number): string => {
+    if (!params.multiCityStops || params.multiCityStops.length <= 1) {
+      return params.destination;
+    }
+    let acc = 0;
+    for (const stop of params.multiCityStops) {
+      acc += stop.days;
+      if (dayNum <= acc) return stop.city;
+    }
+    return params.multiCityStops[params.multiCityStops.length - 1].city;
+  };
+
   for (let d = 1; d <= duration; d++) {
+    const legCity = getCityForDay(d);
+    const prevLegCity = d > 1 ? getCityForDay(d - 1) : legCity;
+    const isTransitDay = d > 1 && legCity !== prevLegCity;
     days.push({
       day: d,
-      title: `Day ${d}: Discovering ${params.destination}`,
-      theme: d === 1 ? 'Arrival & Historic Landmarks' : d === 2 ? 'Cultural Gems & Culinary Delights' : `Hidden Treasures & Scenic Vistas`,
+      title: isTransitDay
+        ? `Day ${d}: ${prevLegCity} → ${legCity} Transfer & Exploration`
+        : `Day ${d}: Discovering ${legCity}`,
+      theme: isTransitDay
+        ? `Inter-City Express & ${legCity} Highlights`
+        : d === 1
+        ? 'Arrival & Historic Landmarks'
+        : d === 2
+        ? 'Cultural Gems & Culinary Delights'
+        : `Hidden Treasures & Scenic Vistas`,
       energyLevel: d % 3 === 1 ? 'Moderate' : d % 3 === 2 ? 'High-Energy' : 'Relaxed',
       walkingDistance: `${(3.5 + (d * 0.4)).toFixed(1)} km • ~${Math.round(5500 + d * 600)} steps`,
       estimatedDayBudget: `$${Math.round(45 * (params.budget === 'luxury' ? 2.2 : params.budget === 'economy' ? 0.6 : 1.0))} / person`,
-      dailyProTip: `Wear comfortable walking footwear and carry a portable battery pack for navigation and photography throughout Day ${d}.`,
+      dailyProTip: isTransitDay
+        ? `Board the morning express rail or shuttle from ${prevLegCity} to ${legCity} early so you have a full afternoon to explore.`
+        : `Wear comfortable walking footwear and carry a portable battery pack for navigation and photography throughout Day ${d} in ${legCity}.`,
       schedule: [
         {
           timeSlot: 'Morning',
           time: '07:30 AM',
-          activity: `Morning Awakening & Artisan Bakery Breakfast`,
-          locationName: `${params.destination} Historic Promenade`,
-          description: `Begin your morning with fresh local pastries, espresso, and a peaceful stroll as the city wakes up before the tour groups arrive.`,
+          activity: isTransitDay
+            ? `Morning Express Transfer: ${prevLegCity} → ${legCity}`
+            : `Morning Awakening & Artisan Bakery Breakfast`,
+          locationName: isTransitDay ? `${prevLegCity} Central Station → ${legCity}` : `${legCity} Historic Promenade`,
+          description: isTransitDay
+            ? `Check out and take the scenic morning express train/flight from ${prevLegCity} into ${legCity}, followed by espresso near your new neighborhood.`
+            : `Begin your morning with fresh local pastries, espresso, and a peaceful stroll as ${legCity} wakes up before the tour groups arrive.`,
           cost: '$8 - $15',
           durationMin: 60,
           transitInfo: `Walking distance from main central accommodations • 5 min stroll`,

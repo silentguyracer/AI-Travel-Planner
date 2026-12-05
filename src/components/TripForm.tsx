@@ -35,7 +35,8 @@ import TravelVibeQuizModal, { VibeQuizResult } from '@/components/TravelVibeQuiz
 import { playPop, playChime, playWhoosh, toggleAudioMute, isMuted } from '@/lib/interactiveAudio';
 import { getDestinationSnapshot, DestinationSnapshot } from '@/lib/destinationSnapshots';
 import { computeFlightTelemetry, FlightTelemetry } from '@/lib/flightTelemetry';
-import { Volume2, VolumeX, TrendingUp, HelpCircle, ChevronDown, ChevronUp, Sliders } from 'lucide-react';
+import { Volume2, VolumeX, TrendingUp, HelpCircle, ChevronDown, ChevronUp, Sliders, Plus, Trash2, Route } from 'lucide-react';
+import type { LiveIntelResponse } from '@/app/api/live-intel/route';
 
 import { animateStaggerCards, animateSpringPop, attachMagneticHover } from '@/lib/gsapAnimations';
 
@@ -302,11 +303,71 @@ export const CURRENCY_LIST = [
   { code: 'JPY', symbol: '¥', rate: 152.0, flag: '🇯🇵', label: 'JPY (¥)' },
 ];
 
+export const MULTI_CITY_PRESETS = [
+  {
+    id: 'japan-golden',
+    label: '🇯🇵 Japan Golden Route',
+    stops: [
+      { city: 'Tokyo, Japan', days: 3 },
+      { city: 'Kyoto, Japan', days: 2 },
+      { city: 'Osaka, Japan', days: 2 },
+    ],
+  },
+  {
+    id: 'euro-express',
+    label: '🇪🇺 Euro Express',
+    stops: [
+      { city: 'Paris, France', days: 3 },
+      { city: 'Interlaken, Switzerland', days: 2 },
+      { city: 'Rome, Italy', days: 3 },
+    ],
+  },
+  {
+    id: 'royal-rajasthan',
+    label: '🇮🇳 Royal Rajasthan',
+    stops: [
+      { city: 'Jaipur, India', days: 2 },
+      { city: 'Udaipur, India', days: 2 },
+      { city: 'Jodhpur, India', days: 2 },
+    ],
+  },
+];
+
 export default function TripForm({ onGenerate, isLoading, onSelectSampleTrip, prefillDestination }: TripFormProps) {
   const [destination, setDestination] = useState('Tokyo');
   const [originCity, setOriginCity] = useState('New Delhi (DEL)');
   const [selectedFarePass, setSelectedFarePass] = useState('regular');
   const [showFlightRadarDetails, setShowFlightRadarDetails] = useState(false);
+  const [routeMode, setRouteMode] = useState<'single' | 'multi'>('single');
+  const [multiCityStops, setMultiCityStops] = useState<{ city: string; days: number }[]>([
+    { city: 'Tokyo, Japan', days: 3 },
+    { city: 'Kyoto, Japan', days: 2 },
+  ]);
+  const [liveWeather, setLiveWeather] = useState<LiveIntelResponse | null>(null);
+
+  // Fetch live Open-Meteo weather + local time for active destination
+  useEffect(() => {
+    const targetCity = routeMode === 'multi' ? multiCityStops[0]?.city : destination;
+    if (!targetCity || targetCity.trim().length < 2) {
+      setLiveWeather(null);
+      return;
+    }
+    let active = true;
+    const timer = setTimeout(() => {
+      fetch(`/api/live-intel?city=${encodeURIComponent(targetCity.trim())}`)
+        .then((res) => (res.ok ? res.json() : null))
+        .then((data: LiveIntelResponse | null) => {
+          if (active && data && data.source === 'open-meteo-live') {
+            setLiveWeather(data);
+          }
+        })
+        .catch(() => {});
+    }, 450);
+    return () => {
+      active = false;
+      clearTimeout(timer);
+    };
+  }, [destination, routeMode, multiCityStops]);
 
   // Compute live flight telemetry between Origin and Destination
   const flightTelemetry = useMemo(
@@ -686,9 +747,18 @@ export default function TripForm({ onGenerate, isLoading, onSelectSampleTrip, pr
         originCity ? `Departing from ${originCity}` : ''
       ].filter(Boolean).join('. ');
 
+      const activeStops = routeMode === 'multi' ? multiCityStops.filter((s) => s.city.trim().length > 0) : [];
+      const multiDaysTotal = activeStops.reduce((sum, s) => sum + Math.max(1, s.days), 0);
+      const effectiveDestination =
+        routeMode === 'multi' && activeStops.length > 1
+          ? activeStops.map((s) => s.city.split(',')[0].trim()).join(' → ')
+          : destination.trim();
+      const effectiveDuration =
+        routeMode === 'multi' && activeStops.length > 1 ? Math.min(multiDaysTotal, 30) : finalDuration;
+
       await onGenerate({
-        destination: destination.trim(),
-        duration: finalDuration,
+        destination: effectiveDestination,
+        duration: effectiveDuration,
         startDate: dateMode === 'calendar' ? startDate : undefined,
         endDate: dateMode === 'calendar' ? endDate : undefined,
         budget,
@@ -697,6 +767,7 @@ export default function TripForm({ onGenerate, isLoading, onSelectSampleTrip, pr
         specificInterests: combinedInterests || undefined,
         customApiKey: userSettings.openaiApiKey,
         originCity: originCity.trim() || undefined,
+        multiCityStops: routeMode === 'multi' && activeStops.length > 1 ? activeStops : undefined,
       });
     } finally {
       clearInterval(stepInterval);
@@ -866,10 +937,45 @@ export default function TripForm({ onGenerate, isLoading, onSelectSampleTrip, pr
         {/* 1. MakeMyTrip Commercial Flight Cockpit (Origin ➔ Destination) */}
         <div className="space-y-4 relative">
           <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2">
-            <label className="text-xs font-bold uppercase tracking-wider text-slate-300 flex items-center gap-1.5">
-              <Plane className="w-4 h-4 text-indigo-400 rotate-45" />
-              <span>Flight Route & Worldwide Destination</span>
-            </label>
+            <div className="flex items-center gap-3 flex-wrap">
+              <label className="text-xs font-bold uppercase tracking-wider text-slate-300 flex items-center gap-1.5">
+                <Plane className="w-4 h-4 text-indigo-400 rotate-45" />
+                <span>Flight Route &amp; Worldwide Destination</span>
+              </label>
+
+              {/* Single City vs Multi-City Expedition Toggle */}
+              <div className="inline-flex bg-white/5 p-0.5 rounded-xl border border-white/10 text-[11px] font-bold">
+                <button
+                  type="button"
+                  onClick={() => {
+                    playPop();
+                    setRouteMode('single');
+                  }}
+                  className={`px-2.5 py-1 rounded-lg transition-all cursor-pointer ${
+                    routeMode === 'single'
+                      ? 'bg-indigo-600 text-white shadow-xs'
+                      : 'text-slate-400 hover:text-white'
+                  }`}
+                >
+                  Single City
+                </button>
+                <button
+                  type="button"
+                  onClick={() => {
+                    playPop();
+                    setRouteMode('multi');
+                  }}
+                  className={`px-2.5 py-1 rounded-lg transition-all flex items-center gap-1 cursor-pointer ${
+                    routeMode === 'multi'
+                      ? 'bg-gradient-to-r from-indigo-600 to-violet-600 text-white shadow-xs'
+                      : 'text-slate-400 hover:text-white'
+                  }`}
+                >
+                  <Route className="w-3 h-3" />
+                  <span>Multi-City</span>
+                </button>
+              </div>
+            </div>
             <div className="flex items-center gap-2">
               <button
                 type="button"
@@ -1035,7 +1141,132 @@ export default function TripForm({ onGenerate, isLoading, onSelectSampleTrip, pr
                 <span className="text-amber-300 font-bold truncate block">+{flightTelemetry.timeDifferenceHours}h ({flightTelemetry.jetlagRisk})</span>
               </div>
             </div>
+
+            {/* Real-Time Open-Meteo Live Weather & Local Clock Strip */}
+            {liveWeather && (
+              <div className="pt-2 border-t border-white/10 flex flex-wrap items-center justify-between gap-2 text-[11px]">
+                <div className="flex items-center gap-2">
+                  <span className="w-2 h-2 rounded-full bg-emerald-400 animate-pulse" />
+                  <span className="font-bold text-sky-300">LIVE IN {liveWeather.city.toUpperCase()}:</span>
+                  <span className="font-black text-white">
+                    {liveWeather.current.emoji} {liveWeather.current.tempC}°C ({liveWeather.current.condition})
+                  </span>
+                  <span className="text-slate-400 hidden sm:inline">
+                    • Humidity {liveWeather.current.humidity}% • Wind {liveWeather.current.windKmh} km/h
+                  </span>
+                </div>
+                <div className="text-indigo-300 font-mono font-bold">
+                  🕒 Local: {liveWeather.localTime}
+                </div>
+              </div>
+            )}
           </div>
+
+          {/* Multi-City Expedition Builder Panel (when Multi-City Mode is active) */}
+          {routeMode === 'multi' && (
+            <div className="p-4 rounded-2xl bg-indigo-950/50 border border-indigo-500/35 space-y-3 animate-in fade-in duration-200">
+              <div className="flex flex-wrap items-center justify-between gap-2">
+                <div>
+                  <span className="text-xs font-black uppercase tracking-wider text-indigo-300 flex items-center gap-1.5">
+                    <Route className="w-4 h-4 text-indigo-400" />
+                    <span>Multi-City Expedition Legs</span>
+                  </span>
+                  <p className="text-[11px] text-slate-400">
+                    Chain up to 4 cities — total duration automatically syncs ({multiCityStops.reduce((s, x) => s + x.days, 0)} Days)
+                  </p>
+                </div>
+
+                {/* Preset Multi-City Loops */}
+                <div className="flex items-center gap-1.5 flex-wrap">
+                  {MULTI_CITY_PRESETS.map((preset) => (
+                    <button
+                      key={preset.id}
+                      type="button"
+                      onClick={() => {
+                        playChime();
+                        setMultiCityStops(preset.stops);
+                        setDestination(preset.stops[0].city);
+                        const total = preset.stops.reduce((s, x) => s + x.days, 0);
+                        setDuration(total);
+                      }}
+                      className="text-[10px] px-2.5 py-1 rounded-xl bg-white/5 hover:bg-indigo-600/30 border border-white/10 text-slate-200 font-bold transition-all cursor-pointer"
+                    >
+                      {preset.label}
+                    </button>
+                  ))}
+                </div>
+              </div>
+
+              <div className="space-y-2">
+                {multiCityStops.map((stop, idx) => (
+                  <div
+                    key={idx}
+                    className="flex flex-col sm:flex-row sm:items-center gap-2 bg-white/5 p-2.5 rounded-xl border border-white/10"
+                  >
+                    <span className="text-[10px] font-black px-2 py-1 rounded-lg bg-indigo-600/30 text-indigo-300 border border-indigo-500/30 shrink-0 self-start sm:self-auto">
+                      LEG {idx + 1}
+                    </span>
+                    <input
+                      type="text"
+                      value={stop.city}
+                      onChange={(e) => {
+                        const val = e.target.value;
+                        setMultiCityStops((prev) =>
+                          prev.map((item, i) => (i === idx ? { ...item, city: val } : item))
+                        );
+                        if (idx === 0) setDestination(val);
+                      }}
+                      placeholder={`City ${idx + 1} (e.g. Kyoto, Japan)`}
+                      className="flex-1 bg-transparent text-xs sm:text-sm font-bold text-white placeholder:text-slate-500 outline-none"
+                    />
+                    <div className="flex items-center gap-2">
+                      <label className="text-[10px] text-slate-400 font-bold uppercase">Days:</label>
+                      <input
+                        type="number"
+                        min={1}
+                        max={14}
+                        value={stop.days}
+                        onChange={(e) => {
+                          const d = Math.max(1, Math.min(14, parseInt(e.target.value) || 1));
+                          setMultiCityStops((prev) =>
+                            prev.map((item, i) => (i === idx ? { ...item, days: d } : item))
+                          );
+                        }}
+                        className="w-14 px-2 py-1 rounded-lg bg-slate-900/80 border border-white/10 text-xs font-bold text-white text-center outline-none"
+                      />
+                      {multiCityStops.length > 2 && (
+                        <button
+                          type="button"
+                          onClick={() => {
+                            playPop();
+                            setMultiCityStops((prev) => prev.filter((_, i) => i !== idx));
+                          }}
+                          className="p-1.5 text-rose-400 hover:bg-rose-500/20 rounded-lg transition-colors cursor-pointer"
+                          title="Remove leg"
+                        >
+                          <Trash2 className="w-3.5 h-3.5" />
+                        </button>
+                      )}
+                    </div>
+                  </div>
+                ))}
+              </div>
+
+              {multiCityStops.length < 4 && (
+                <button
+                  type="button"
+                  onClick={() => {
+                    playPop();
+                    setMultiCityStops((prev) => [...prev, { city: 'Osaka, Japan', days: 2 }]);
+                  }}
+                  className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl bg-white/5 hover:bg-white/10 border border-white/10 text-xs font-bold text-indigo-300 transition-colors cursor-pointer"
+                >
+                  <Plus className="w-3.5 h-3.5" />
+                  <span>Add Next City Stop</span>
+                </button>
+              )}
+            </div>
+          )}
 
           {/* MakeMyTrip Special Fare Passes */}
           <div className="space-y-1.5 pt-1">

@@ -51,10 +51,12 @@ import {
   TrendingDown,
   Luggage,
   Laptop,
-  Mic
+  Mic,
+  FileText
 } from 'lucide-react';
 import confetti from 'canvas-confetti';
 import { saveTrip, isTripSaved, exportTripToJson } from '@/lib/storage';
+import { downloadMarkdownFile } from '@/lib/markdownExport';
 import { CURRENCIES, SupportedCurrency, convertAmount, parseUsdAmount } from '@/lib/currency';
 import { generateShareableUrl } from '@/lib/shareUrl';
 import DayItinerary from './DayItinerary';
@@ -104,6 +106,7 @@ interface TripViewProps {
   trip: TripPlan;
   onTripSavedChange?: () => void;
   onNewPlanClick: () => void;
+  externalTabRequest?: { tab: TabType; nonce: number } | null;
 }
 
 export type TabType =
@@ -206,7 +209,7 @@ const ALL_TABS: TabItem[] = [
   { id: 'eco', label: 'Carbon Footprint', icon: Leaf, category: 'companion', description: 'Eco-footprint metric & green offsets' },
 ];
 
-export default function TripView({ trip: initialTrip, onTripSavedChange, onNewPlanClick }: TripViewProps) {
+export default function TripView({ trip: initialTrip, onTripSavedChange, onNewPlanClick, externalTabRequest }: TripViewProps) {
   const [trip, setTrip] = useState<TripPlan>(initialTrip);
   const [prevTripId, setPrevTripId] = useState<string>(initialTrip.id);
 
@@ -217,6 +220,16 @@ export default function TripView({ trip: initialTrip, onTripSavedChange, onNewPl
 
   const [activeTab, setActiveTab] = useState<TabType>('itinerary');
   const [activeCategory, setActiveCategory] = useState<TabCategory>('schedule');
+
+  useEffect(() => {
+    if (externalTabRequest?.tab) {
+      const targetTab = ALL_TABS.find((t) => t.id === externalTabRequest.tab);
+      if (targetTab) {
+        setActiveTab(targetTab.id);
+        setActiveCategory(targetTab.category);
+      }
+    }
+  }, [externalTabRequest]);
   const [isAllToolsModalOpen, setIsAllToolsModalOpen] = useState<boolean>(false);
   const [toolsSearchQuery, setToolsSearchQuery] = useState<string>('');
 
@@ -632,10 +645,19 @@ export default function TripView({ trip: initialTrip, onTripSavedChange, onNewPl
               <button
                 onClick={handlePrint}
                 title="Print Itinerary"
-                className="p-2 bg-white/10 hover:bg-white/20 rounded-xl text-white backdrop-blur-md transition-colors flex items-center justify-center gap-1 text-xs font-semibold"
+                className="p-2 bg-white/10 hover:bg-white/20 rounded-xl text-white backdrop-blur-md transition-colors flex items-center justify-center gap-1 text-xs font-semibold cursor-pointer"
               >
                 <Printer className="w-3.5 h-3.5" />
                 <span>Print</span>
+              </button>
+
+              <button
+                onClick={() => downloadMarkdownFile(trip)}
+                title="Download Markdown / Notion Brief (.md)"
+                className="p-2 bg-emerald-500/20 hover:bg-emerald-500/30 border border-emerald-400/30 rounded-xl text-emerald-200 backdrop-blur-md transition-colors flex items-center justify-center gap-1 text-xs font-semibold cursor-pointer"
+              >
+                <FileText className="w-3.5 h-3.5" />
+                <span>.MD Brief</span>
               </button>
             </div>
 

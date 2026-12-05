@@ -3,10 +3,12 @@
 import React, { useState, useEffect, useRef } from 'react';
 import Header from '@/components/Header';
 import TripForm from '@/components/TripForm';
-import TripView from '@/components/TripView';
+import TripView, { TabType } from '@/components/TripView';
 import SettingsModal from '@/components/SettingsModal';
 import SavedTripsModal from '@/components/SavedTripsModal';
 import SampleTripsModal from '@/components/SampleTripsModal';
+import CommandPaletteModal from '@/components/CommandPaletteModal';
+import { downloadMarkdownFile } from '@/lib/markdownExport';
 import { TripGenerationRequest, TripPlan } from '@/types/travel';
 import { getSavedTrips } from '@/lib/storage';
 import { SAMPLE_TRIPS } from '@/lib/sampleTrips';
@@ -41,7 +43,21 @@ export default function Home() {
   const [isSavedTripsOpen, setIsSavedTripsOpen] = useState<boolean>(false);
   const [isSampleModalOpen, setIsSampleModalOpen] = useState<boolean>(false);
   const [isTourOpen, setIsTourOpen] = useState<boolean>(false);
+  const [isCommandPaletteOpen, setIsCommandPaletteOpen] = useState<boolean>(false);
+  const [externalTabRequest, setExternalTabRequest] = useState<{ tab: TabType; nonce: number } | null>(null);
   const [activeDestIdx, setActiveDestIdx] = useState(0);
+
+  // Global Ctrl+K / Cmd+K Spotlight Command Palette shortcut
+  useEffect(() => {
+    const handleKeyDown = (e: KeyboardEvent) => {
+      if ((e.metaKey || e.ctrlKey) && e.key.toLowerCase() === 'k') {
+        e.preventDefault();
+        setIsCommandPaletteOpen((prev) => !prev);
+      }
+    };
+    window.addEventListener('keydown', handleKeyDown);
+    return () => window.removeEventListener('keydown', handleKeyDown);
+  }, []);
   const [theme, setTheme] = useState<'dark' | 'light'>('dark');
 
   useEffect(() => {
@@ -199,6 +215,7 @@ export default function Home() {
           isTripActive={Boolean(currentTrip)}
           theme={theme}
           onToggleTheme={handleToggleTheme}
+          onOpenCommandPalette={() => setIsCommandPaletteOpen(true)}
         />
       </div>
 
@@ -225,6 +242,7 @@ export default function Home() {
               trip={currentTrip}
               onTripSavedChange={refreshSavedTrips}
               onNewPlanClick={() => setCurrentTrip(null)}
+              externalTabRequest={externalTabRequest}
             />
           </div>
         ) : (
@@ -546,6 +564,26 @@ export default function Home() {
         isOpen={isTourOpen}
         onClose={() => setIsTourOpen(false)}
         onSelectSample={(sampleId) => { handleSelectSample(sampleId); setIsTourOpen(false); }}
+      />
+      <CommandPaletteModal
+        isOpen={isCommandPaletteOpen}
+        onClose={() => setIsCommandPaletteOpen(false)}
+        theme={theme}
+        onToggleTheme={handleToggleTheme}
+        onOpenSettings={() => setIsSettingsOpen(true)}
+        onOpenSavedTrips={() => setIsSavedTripsOpen(true)}
+        onOpenTour={() => setIsTourOpen(true)}
+        onSelectSample={(sampleId) => handleSelectSample(sampleId)}
+        onPickCity={(cityDisplay) => {
+          setCurrentTrip(null);
+          setPrefillDestination({ destination: cityDisplay });
+          setTimeout(() => {
+            document.getElementById('planner')?.scrollIntoView({ behavior: 'smooth' });
+          }, 120);
+        }}
+        isTripActive={Boolean(currentTrip)}
+        onSelectTripTab={(tabId) => setExternalTabRequest({ tab: tabId as TabType, nonce: Date.now() })}
+        onExportMarkdown={currentTrip ? () => downloadMarkdownFile(currentTrip) : undefined}
       />
     </div>
   );

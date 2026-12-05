@@ -1,7 +1,7 @@
 'use client';
 
 import React from 'react';
-import { Compass, Bookmark, Key, Sparkles, HelpCircle, Home, ArrowLeft, Moon, Sun } from 'lucide-react';
+import { Compass, Bookmark, Key, Sparkles, HelpCircle, Home, ArrowLeft, Moon, Sun, Search } from 'lucide-react';
 import { getSavedTrips, getUserSettings } from '@/lib/storage';
 
 interface HeaderProps {
@@ -14,6 +14,7 @@ interface HeaderProps {
   isTripActive?: boolean;
   theme?: 'dark' | 'light';
   onToggleTheme?: () => void;
+  onOpenCommandPalette?: () => void;
 }
 
 export default function Header({
@@ -26,6 +27,7 @@ export default function Header({
   isTripActive = false,
   theme = 'dark',
   onToggleTheme,
+  onOpenCommandPalette,
 }: HeaderProps) {
   const hasCustomKey = typeof window !== 'undefined'
     ? Boolean(getUserSettings().openaiApiKey || getUserSettings().googleMapsApiKey)
@@ -106,6 +108,26 @@ export default function Header({
                 <span>Home</span>
               </button>
             </div>
+          )}
+
+          {/* ⌘K Command Palette Trigger */}
+          {onOpenCommandPalette && (
+            <button
+              type="button"
+              onClick={onOpenCommandPalette}
+              className={`hidden sm:inline-flex items-center gap-1.5 px-2.5 py-1.5 rounded-xl text-xs font-bold border transition-all cursor-pointer hover:scale-105 active:scale-95 ${
+                isDark
+                  ? 'bg-white/5 hover:bg-white/10 border-white/15 text-slate-300'
+                  : 'bg-slate-100 hover:bg-slate-200 border-slate-200 text-slate-700'
+              }`}
+              title="Open Spotlight Command Palette (Ctrl+K)"
+            >
+              <Search className="w-3.5 h-3.5 text-indigo-400" />
+              <span className="text-[11px]">Quick Jump</span>
+              <kbd className={`text-[10px] font-mono px-1.5 py-0.5 rounded ${isDark ? 'bg-white/10 text-slate-300' : 'bg-white text-slate-600 border border-slate-200'}`}>
+                ⌘K
+              </kbd>
+            </button>
           )}
 
           {/* How It Works Visual Tour Trigger */}
