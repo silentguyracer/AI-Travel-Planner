@@ -40,7 +40,8 @@ import type { LiveIntelResponse } from '@/app/api/live-intel/route';
 import type { WikiIntelResponse } from '@/app/api/wiki-intel/route';
 import DestinationCompareModal from '@/components/DestinationCompareModal';
 import { parseNaturalLanguageTrip } from '@/lib/naturalLanguageTripParser';
-import { fetchLiveIntelCached, fetchWikiIntelCached, fetchCitiesCached } from '@/lib/intelCache';
+import { fetchLiveIntelCached, fetchWikiIntelCached, fetchCitiesCached, fetchFxRatesCached, fetchHolidaysCached } from '@/lib/intelCache';
+import type { HolidayMatch } from '@/app/api/holidays/route';
 
 import { animateStaggerCards, animateSpringPop, attachMagneticHover } from '@/lib/gsapAnimations';
 
@@ -439,6 +440,21 @@ export default function TripForm({ onGenerate, isLoading, onSelectSampleTrip, pr
   const [selectedCurrency, setSelectedCurrency] = useState(CURRENCY_LIST[0]);
   const [showCostBreakdown, setShowCostBreakdown] = useState(false);
   const [isAudioOn, setIsAudioOn] = useState(!isMuted());
+  const [liveFxRates, setLiveFxRates] = useState<Record<string, number> | null>(null);
+  const [overlappingHolidays, setOverlappingHolidays] = useState<HolidayMatch[]>([]);
+
+  // Fetch live FX rates once on mount (cached 30m)
+  useEffect(() => {
+    let active = true;
+    fetchFxRatesCached().then((res) => {
+      if (active && res?.source === 'live-fx') {
+        setLiveFxRates(res.rates);
+      }
+    });
+    return () => {
+      active = false;
+    };
+  }, []);
 
   const [activeTemplateId, setActiveTemplateId] = useState<string | null>(null);
 
@@ -589,7 +605,7 @@ export default function TripForm({ onGenerate, isLoading, onSelectSampleTrip, pr
     const flightTotalUsd = Math.round(baseFlightTransport * companionMultiplier);
     const totalUsd = stayTotalUsd + foodTotalUsd + flightTotalUsd;
 
-    const rate = selectedCurrency.rate;
+    const rate = liveFxRates?.[selectedCurrency.code] ?? selectedCurrency.rate;
     const formatVal = (val: number) => {
       const converted = Math.round(val * rate);
       return `${selectedCurrency.symbol}${converted.toLocaleString()}`;
@@ -602,7 +618,7 @@ export default function TripForm({ onGenerate, isLoading, onSelectSampleTrip, pr
       total: formatVal(totalUsd),
       perDay: formatVal(Math.round(totalUsd / Math.max(activeDays, 1))),
     };
-  }, [budget, companion, activeDays, selectedCurrency]);
+  }, [budget, companion, activeDays, selectedCurrency, liveFxRates]);
 
   const handleStartDateChange = (val: string) => {
     setStartDate(val);
@@ -652,6 +668,25 @@ export default function TripForm({ onGenerate, isLoading, onSelectSampleTrip, pr
       setDuration(30);
     }
   };
+
+  // Fetch overlapping public holidays for destination + selected dates
+  useEffect(() => {
+    const targetCity = routeMode === 'multi' ? multiCityStops[0]?.city : destination;
+    if (dateMode !== 'calendar' || !targetCity || !startDate || !endDate) {
+      setOverlappingHolidays([]);
+      return;
+    }
+    let active = true;
+    const timer = setTimeout(() => {
+      fetchHolidaysCached(targetCity, startDate, endDate).then((res) => {
+        if (active) setOverlappingHolidays(res?.holidays || []);
+      });
+    }, 450);
+    return () => {
+      active = false;
+      clearTimeout(timer);
+    };
+  }, [destination, routeMode, multiCityStops, dateMode, startDate, endDate]);
 
   // Days until trip starts
   const daysUntilTrip = useMemo(() => {
@@ -1851,6 +1886,19 @@ export default function TripForm({ onGenerate, isLoading, onSelectSampleTrip, pr
                 </div>
               </div>
 
+              {/* Public Holiday & Peak-Crowd Alert */}
+              {overlappingHolidays.length > 0 && (
+                <div className="p-3 bg-amber-500/10 rounded-2xl border border-amber-500/25 text-amber-200 text-xs flex items-start gap-2.5 animate-in fade-in duration-200">
+                  <Sparkles className="w-4 h-4 text-amber-400 shrink-0 mt-0.5" />
+                  <div>
+                    <span className="font-extrabold text-amber-300">
+                      Public Holiday &amp; Peak-Crowd Alert ({overlappingHolidays.length} detected):
+                    </span>{' '}
+                    {overlappingHolidays.map((h) => `${h.name} (${h.date})`).join(', ')}. Expect higher hotel demand &amp; closed local offices — book key tickets early!
+                  </div>
+                </div>
+              )}
+
               {/* Informative notice if duration exceeds 30 days */}
               {calculatedDuration > 30 && (
                 <div className="p-3 bg-amber-500/10 rounded-2xl border border-amber-500/20 text-amber-300 text-xs flex flex-col sm:flex-row sm:items-center justify-between gap-2.5 animate-in fade-in">
@@ -1908,7 +1956,7 @@ export default function TripForm({ onGenerate, isLoading, onSelectSampleTrip, pr
                   Real-Time Estimated Trip Budget
                 </span>
                 <span className="text-[10px] font-bold px-2 py-0.5 rounded-full bg-emerald-500/15 text-emerald-300 border border-emerald-500/30">
-                  Live AI Index
+                  {liveFxRates ? 'Live FX Rates' : 'Live AI Index'}
                 </span>
               </div>
               <p className="text-[11px] text-slate-400 mt-0.5">

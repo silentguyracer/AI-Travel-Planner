@@ -1,5 +1,7 @@
 import type { LiveIntelResponse } from '@/app/api/live-intel/route';
 import type { WikiIntelResponse } from '@/app/api/wiki-intel/route';
+import type { FxRatesResponse } from '@/app/api/fx-rates/route';
+import type { HolidaysResponse } from '@/app/api/holidays/route';
 
 interface CacheEntry<T> {
   data: T;
@@ -9,10 +11,14 @@ interface CacheEntry<T> {
 const liveCache = new Map<string, CacheEntry<LiveIntelResponse>>();
 const wikiCache = new Map<string, CacheEntry<WikiIntelResponse>>();
 const citiesCache = new Map<string, CacheEntry<unknown[]>>();
+const holidaysCache = new Map<string, CacheEntry<HolidaysResponse>>();
+let fxCacheEntry: CacheEntry<FxRatesResponse> | null = null;
 
 const pendingLive = new Map<string, Promise<LiveIntelResponse | null>>();
 const pendingWiki = new Map<string, Promise<WikiIntelResponse | null>>();
 const pendingCities = new Map<string, Promise<unknown[]>>();
+const pendingHolidays = new Map<string, Promise<HolidaysResponse | null>>();
+let pendingFx: Promise<FxRatesResponse | null> | null = null;
 
 const LIVE_TTL_MS = 10 * 60 * 1000; // 10 minutes
 const WIKI_TTL_MS = 60 * 60 * 1000; // 60 minutes
@@ -108,4 +114,65 @@ export async function fetchCitiesCached<T = unknown>(query: string): Promise<T[]
 
   pendingCities.set(key, promise);
   return promise as Promise<T[]>;
+}
+
+export async function fetchFxRatesCached(): Promise<FxRatesResponse | null> {
+  if (fxCacheEntry && fxCacheEntry.expiresAt > Date.now()) {
+    return fxCacheEntry.data;
+  }
+  if (pendingFx) return pendingFx;
+
+  pendingFx = fetch('/api/fx-rates')
+    .then((res) => (res.ok ? (res.json() as Promise<FxRatesResponse>) : null))
+    .then((data) => {
+      if (data && data.rates) {
+        fxCacheEntry = { data, expiresAt: Date.now() + 30 * 60 * 1000 };
+        return data;
+      }
+      return null;
+    })
+    .catch(() => null)
+    .finally(() => {
+      pendingFx = null;
+    });
+
+  return pendingFx;
+}
+
+export async function fetchHolidaysCached(
+  destination: string,
+  startDate: string,
+  endDate: string
+): Promise<HolidaysResponse | null> {
+  if (!destination || !startDate || !endDate) return null;
+  const key = `${normalizeKey(destination)}|${startDate}|${endDate}`;
+
+  const cached = holidaysCache.get(key);
+  if (cached && cached.expiresAt > Date.now()) {
+    return cached.data;
+  }
+
+  const inflight = pendingHolidays.get(key);
+  if (inflight) return inflight;
+
+  const promise = fetch(
+    `/api/holidays?destination=${encodeURIComponent(destination)}&startDate=${encodeURIComponent(
+      startDate
+    )}&endDate=${encodeURIComponent(endDate)}`
+  )
+    .then((res) => (res.ok ? (res.json() as Promise<HolidaysResponse>) : null))
+    .then((data) => {
+      if (data) {
+        holidaysCache.set(key, { data, expiresAt: Date.now() + 60 * 60 * 1000 });
+        return data;
+      }
+      return null;
+    })
+    .catch(() => null)
+    .finally(() => {
+      pendingHolidays.delete(key);
+    });
+
+  pendingHolidays.set(key, promise);
+  return promise;
 }
