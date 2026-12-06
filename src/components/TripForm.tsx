@@ -35,8 +35,11 @@ import TravelVibeQuizModal, { VibeQuizResult } from '@/components/TravelVibeQuiz
 import { playPop, playChime, playWhoosh, toggleAudioMute, isMuted } from '@/lib/interactiveAudio';
 import { getDestinationSnapshot, DestinationSnapshot } from '@/lib/destinationSnapshots';
 import { computeFlightTelemetry, FlightTelemetry } from '@/lib/flightTelemetry';
-import { Volume2, VolumeX, TrendingUp, HelpCircle, ChevronDown, ChevronUp, Sliders, Plus, Trash2, Route } from 'lucide-react';
+import { Volume2, VolumeX, TrendingUp, HelpCircle, ChevronDown, ChevronUp, Sliders, Plus, Trash2, Route, Scale, Wand2 } from 'lucide-react';
 import type { LiveIntelResponse } from '@/app/api/live-intel/route';
+import type { WikiIntelResponse } from '@/app/api/wiki-intel/route';
+import DestinationCompareModal from '@/components/DestinationCompareModal';
+import { parseNaturalLanguageTrip } from '@/lib/naturalLanguageTripParser';
 
 import { animateStaggerCards, animateSpringPop, attachMagneticHover } from '@/lib/gsapAnimations';
 
@@ -344,12 +347,55 @@ export default function TripForm({ onGenerate, isLoading, onSelectSampleTrip, pr
     { city: 'Kyoto, Japan', days: 2 },
   ]);
   const [liveWeather, setLiveWeather] = useState<LiveIntelResponse | null>(null);
+  const [wikiIntel, setWikiIntel] = useState<WikiIntelResponse | null>(null);
+  const [isCompareOpen, setIsCompareOpen] = useState(false);
+  const [magicPrompt, setMagicPrompt] = useState('');
+  const [parsedBadges, setParsedBadges] = useState<string[]>([]);
 
-  // Fetch live Open-Meteo weather + local time for active destination
+  const handleApplyMagicPrompt = (promptText?: string) => {
+    const raw = (promptText ?? magicPrompt).trim();
+    if (!raw) return;
+    const parsed = parseNaturalLanguageTrip(raw);
+    playChime();
+
+    if (parsed.multiCityStops && parsed.multiCityStops.length >= 2) {
+      setRouteMode('multi');
+      setMultiCityStops(parsed.multiCityStops);
+      setDestination(parsed.multiCityStops[0].city);
+      const total = parsed.multiCityStops.reduce((s, x) => s + x.days, 0);
+      setDuration(total);
+      if (startDate) {
+        const [y, m, d] = startDate.split('-').map(Number);
+        const end = new Date(y, m - 1, d + total - 1);
+        setEndDate(end.toISOString().split('T')[0]);
+      }
+    } else if (parsed.destination) {
+      setRouteMode('single');
+      setDestination(parsed.destination);
+    }
+
+    if (parsed.duration && !parsed.multiCityStops) {
+      setDuration(parsed.duration);
+      if (startDate) {
+        const [y, m, d] = startDate.split('-').map(Number);
+        const end = new Date(y, m - 1, d + parsed.duration - 1);
+        setEndDate(end.toISOString().split('T')[0]);
+      }
+    }
+    if (parsed.budget) setBudget(parsed.budget);
+    if (parsed.companion) setCompanion(parsed.companion);
+    if (parsed.styles.length > 0) setSelectedStyles(parsed.styles);
+    setSpecificInterests(parsed.specificInterests);
+    setParsedBadges(parsed.summaryBadges);
+    setShowAutocomplete(false);
+  };
+
+  // Fetch live Open-Meteo weather + Wikipedia intel for active destination
   useEffect(() => {
     const targetCity = routeMode === 'multi' ? multiCityStops[0]?.city : destination;
     if (!targetCity || targetCity.trim().length < 2) {
       setLiveWeather(null);
+      setWikiIntel(null);
       return;
     }
     let active = true;
@@ -359,6 +405,15 @@ export default function TripForm({ onGenerate, isLoading, onSelectSampleTrip, pr
         .then((data: LiveIntelResponse | null) => {
           if (active && data && data.source === 'open-meteo-live') {
             setLiveWeather(data);
+          }
+        })
+        .catch(() => {});
+
+      fetch(`/api/wiki-intel?city=${encodeURIComponent(targetCity.trim())}`)
+        .then((res) => (res.ok ? res.json() : null))
+        .then((data: WikiIntelResponse | null) => {
+          if (active) {
+            setWikiIntel(data && data.extract ? data : null);
           }
         })
         .catch(() => {});
@@ -868,6 +923,77 @@ export default function TripForm({ onGenerate, isLoading, onSelectSampleTrip, pr
         </div>
       </div>
 
+      {/* ✨ Magic Natural-Language AI Trip Prompt Bar */}
+      <div className="mb-7 p-4 rounded-2xl bg-gradient-to-r from-indigo-950/80 via-violet-950/60 to-slate-900/80 border border-indigo-500/35 shadow-lg space-y-2.5">
+        <div className="flex flex-wrap items-center justify-between gap-2">
+          <span className="text-xs font-black uppercase tracking-wider text-indigo-300 flex items-center gap-1.5">
+            <Wand2 className="w-4 h-4 text-amber-400" />
+            <span>Magic AI Trip Prompt</span>
+            <span className="text-[10px] font-bold px-2 py-0.5 rounded-full bg-indigo-500/20 text-indigo-200 border border-indigo-400/30 normal-case">
+              Describe in Plain English
+            </span>
+          </span>
+          <div className="flex items-center gap-1.5 flex-wrap">
+            {[
+              '7 days in Tokyo and Kyoto for a couple, moderate budget, ramen & shrines',
+              '5 days solo backpacking in Bali, beaches, waterfalls & surfing',
+              '4 day luxury Paris & Rome foodie honeymoon',
+            ].map((sample, i) => (
+              <button
+                key={i}
+                type="button"
+                onClick={() => {
+                  setMagicPrompt(sample);
+                  handleApplyMagicPrompt(sample);
+                }}
+                className="text-[10px] px-2 py-0.5 rounded-lg bg-white/5 hover:bg-indigo-500/25 border border-white/10 text-slate-300 font-semibold transition-colors cursor-pointer truncate max-w-[200px]"
+                title={sample}
+              >
+                ✨ {sample.slice(0, 28)}...
+              </button>
+            ))}
+          </div>
+        </div>
+
+        <div className="flex flex-col sm:flex-row gap-2">
+          <input
+            type="text"
+            value={magicPrompt}
+            onChange={(e) => setMagicPrompt(e.target.value)}
+            onKeyDown={(e) => {
+              if (e.key === 'Enter') {
+                e.preventDefault();
+                handleApplyMagicPrompt();
+              }
+            }}
+            placeholder='e.g. "6 days in Tokyo and Kyoto for a couple on moderate budget who love ramen, temples & photography"'
+            className="flex-1 px-4 py-2.5 rounded-xl bg-slate-950/70 border border-white/15 text-xs sm:text-sm font-medium text-white placeholder:text-slate-500 outline-none focus:border-indigo-400 focus:ring-2 focus:ring-indigo-500/30"
+          />
+          <button
+            type="button"
+            onClick={() => handleApplyMagicPrompt()}
+            className="px-4 py-2.5 rounded-xl bg-gradient-to-r from-indigo-600 to-violet-600 hover:from-indigo-500 hover:to-violet-500 text-white font-extrabold text-xs flex items-center justify-center gap-1.5 shadow-md shadow-indigo-600/30 transition-all hover:scale-[1.02] active:scale-[0.98] cursor-pointer shrink-0"
+          >
+            <Wand2 className="w-3.5 h-3.5 text-amber-300" />
+            <span>Auto-Fill Cockpit</span>
+          </button>
+        </div>
+
+        {parsedBadges.length > 0 && (
+          <div className="flex items-center gap-1.5 flex-wrap pt-1 animate-in fade-in duration-200">
+            <span className="text-[10px] font-bold text-emerald-400">✓ Extracted:</span>
+            {parsedBadges.map((b, idx) => (
+              <span
+                key={idx}
+                className="text-[10px] font-bold px-2 py-0.5 rounded-full bg-emerald-500/15 text-emerald-200 border border-emerald-500/30"
+              >
+                {b}
+              </span>
+            ))}
+          </div>
+        )}
+      </div>
+
       {/* MakeMyTrip-Style 6 Category Mode Navigation Tabs */}
       <div className="mb-8 pt-2">
         <div className="flex items-center justify-between mb-3">
@@ -977,6 +1103,18 @@ export default function TripForm({ onGenerate, isLoading, onSelectSampleTrip, pr
               </div>
             </div>
             <div className="flex items-center gap-2">
+              <button
+                type="button"
+                onClick={() => {
+                  playPop();
+                  setIsCompareOpen(true);
+                }}
+                className="px-3 py-1.5 bg-white/5 hover:bg-indigo-500/20 text-indigo-200 border border-white/15 rounded-full font-bold text-xs flex items-center gap-1.5 transition-all hover:scale-105 active:scale-95 cursor-pointer"
+                title="Compare two destinations side-by-side"
+              >
+                <Scale className="w-3.5 h-3.5 text-sky-400" />
+                <span>Compare Cities</span>
+              </button>
               <button
                 type="button"
                 onClick={() => setIsMapPickerOpen(true)}
@@ -1565,6 +1703,45 @@ export default function TripForm({ onGenerate, isLoading, onSelectSampleTrip, pr
               </button>
             ))}
           </div>
+
+          {/* Live Wikipedia Destination Brief Card (Works for ANY city worldwide) */}
+          {wikiIntel && (
+            <div className="mt-2 p-3.5 rounded-2xl bg-white/[0.04] border border-white/10 flex items-start gap-3.5 animate-in fade-in duration-300">
+              {wikiIntel.thumbnail && (
+                /* eslint-disable-next-line @next/next/no-img-element */
+                <img
+                  src={wikiIntel.thumbnail}
+                  alt={wikiIntel.title}
+                  className="w-16 h-16 sm:w-20 sm:h-20 rounded-xl object-cover shrink-0 border border-white/15"
+                />
+              )}
+              <div className="min-w-0 flex-1">
+                <div className="flex items-center justify-between gap-2">
+                  <div className="flex items-center gap-2 flex-wrap">
+                    <span className="font-extrabold text-sm text-white">{wikiIntel.title}</span>
+                    {wikiIntel.description && (
+                      <span className="text-[10px] font-bold px-2 py-0.5 rounded-full bg-sky-500/15 text-sky-300 border border-sky-500/25 capitalize">
+                        {wikiIntel.description}
+                      </span>
+                    )}
+                  </div>
+                  {wikiIntel.pageUrl && (
+                    <a
+                      href={wikiIntel.pageUrl}
+                      target="_blank"
+                      rel="noreferrer"
+                      className="text-[10px] font-bold text-indigo-300 hover:text-indigo-200 underline shrink-0"
+                    >
+                      Wikipedia ↗
+                    </a>
+                  )}
+                </div>
+                <p className="text-xs text-slate-400 mt-1 line-clamp-2 leading-relaxed">
+                  {wikiIntel.extract}
+                </p>
+              </div>
+            </div>
+          )}
         </div>
 
         {/* 2. Interactive Travel Dates Calendar & Duration Engine */}
@@ -1965,6 +2142,19 @@ export default function TripForm({ onGenerate, isLoading, onSelectSampleTrip, pr
         isOpen={isVibeQuizOpen}
         onClose={() => setIsVibeQuizOpen(false)}
         onApplyResult={handleApplyVibeQuiz}
+      />
+
+      {/* Live Side-by-Side Destination Face-Off Modal */}
+      <DestinationCompareModal
+        isOpen={isCompareOpen}
+        onClose={() => setIsCompareOpen(false)}
+        originCity={originCity}
+        initialCityA={destination}
+        onSelectWinner={(winner) => {
+          setRouteMode('single');
+          setDestination(winner);
+          setShowAutocomplete(false);
+        }}
       />
     </div>
   );
