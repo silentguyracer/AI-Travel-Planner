@@ -1,13 +1,10 @@
 'use client';
 
 import React, { useState, useEffect, useRef } from 'react';
+import dynamic from 'next/dynamic';
 import Header from '@/components/Header';
 import TripForm from '@/components/TripForm';
-import TripView, { TabType } from '@/components/TripView';
-import SettingsModal from '@/components/SettingsModal';
-import SavedTripsModal from '@/components/SavedTripsModal';
-import SampleTripsModal from '@/components/SampleTripsModal';
-import CommandPaletteModal from '@/components/CommandPaletteModal';
+import type { TabType } from '@/components/TripView';
 import { downloadMarkdownFile } from '@/lib/markdownExport';
 import { TripGenerationRequest, TripPlan } from '@/types/travel';
 import { getSavedTrips } from '@/lib/storage';
@@ -15,8 +12,22 @@ import { SAMPLE_TRIPS } from '@/lib/sampleTrips';
 import { Sparkles, MapPin, Compass, AlertCircle, Calendar, Globe, Plane, Star, ArrowRight, ChevronLeft, ChevronRight } from 'lucide-react';
 import { decodeTripFromUrl } from '@/lib/shareUrl';
 import InteractiveBackground from '@/components/InteractiveBackground';
-import QuickTourModal from '@/components/QuickTourModal';
 import { animateStaggerCards, attachMagneticHover } from '@/lib/gsapAnimations';
+
+// Lazy-load heavy TripView (34 modules + Three.js + Leaflet) and modals for fast initial load
+const TripView = dynamic(() => import('@/components/TripView'), {
+  ssr: false,
+  loading: () => (
+    <div className="max-w-7xl mx-auto px-4 py-16 text-center text-slate-300 text-sm font-bold animate-pulse">
+      Loading 34-Module Travel Operating System...
+    </div>
+  ),
+});
+const SettingsModal = dynamic(() => import('@/components/SettingsModal'), { ssr: false });
+const SavedTripsModal = dynamic(() => import('@/components/SavedTripsModal'), { ssr: false });
+const SampleTripsModal = dynamic(() => import('@/components/SampleTripsModal'), { ssr: false });
+const QuickTourModal = dynamic(() => import('@/components/QuickTourModal'), { ssr: false });
+const CommandPaletteModal = dynamic(() => import('@/components/CommandPaletteModal'), { ssr: false });
 
 const HERO_DESTINATIONS = [
   { name: 'Tokyo', country: 'Japan', emoji: '🗼', days: 5, gradient: 'from-rose-500 to-pink-600', img: 'https://images.unsplash.com/photo-1540959733332-eab4deabeeaf?w=400&q=80', highlight: 'Shibuya Crossing & Michelin Ramen' },

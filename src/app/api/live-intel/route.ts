@@ -81,7 +81,10 @@ export async function GET(req: NextRequest) {
       const geoUrl = `https://geocoding-api.open-meteo.com/v1/search?name=${encodeURIComponent(
         resolvedCity
       )}&count=1&language=en&format=json`;
-      const geoRes = await fetch(geoUrl, { next: { revalidate: 3600 } });
+      const geoRes = await fetch(geoUrl, {
+        next: { revalidate: 3600 },
+        signal: AbortSignal.timeout(4000),
+      });
       if (geoRes.ok) {
         const geoData = await geoRes.json();
         const first = geoData?.results?.[0];
@@ -101,7 +104,10 @@ export async function GET(req: NextRequest) {
     // 2. Fetch live forecast from Open-Meteo
     const forecastUrl = `https://api.open-meteo.com/v1/forecast?latitude=${lat}&longitude=${lng}&current=temperature_2m,relative_humidity_2m,apparent_temperature,is_day,weather_code,wind_speed_10m&daily=weather_code,temperature_2m_max,temperature_2m_min,sunrise,sunset,uv_index_max,precipitation_probability_max&timezone=auto&forecast_days=7`;
 
-    const weatherRes = await fetch(forecastUrl, { next: { revalidate: 900 } });
+    const weatherRes = await fetch(forecastUrl, {
+      next: { revalidate: 900 },
+      signal: AbortSignal.timeout(4500),
+    });
     if (!weatherRes.ok) {
       throw new Error(`Open-Meteo weather failed: ${weatherRes.status}`);
     }
@@ -150,7 +156,11 @@ export async function GET(req: NextRequest) {
       source: 'open-meteo-live',
     };
 
-    return NextResponse.json(payload);
+    return NextResponse.json(payload, {
+      headers: {
+        'Cache-Control': 'public, s-maxage=600, stale-while-revalidate=1800',
+      },
+    });
   } catch (err) {
     console.warn('[live-intel] Open-Meteo error:', err);
     return NextResponse.json(

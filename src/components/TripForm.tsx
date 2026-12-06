@@ -40,6 +40,7 @@ import type { LiveIntelResponse } from '@/app/api/live-intel/route';
 import type { WikiIntelResponse } from '@/app/api/wiki-intel/route';
 import DestinationCompareModal from '@/components/DestinationCompareModal';
 import { parseNaturalLanguageTrip } from '@/lib/naturalLanguageTripParser';
+import { fetchLiveIntelCached, fetchWikiIntelCached, fetchCitiesCached } from '@/lib/intelCache';
 
 import { animateStaggerCards, animateSpringPop, attachMagneticHover } from '@/lib/gsapAnimations';
 
@@ -400,24 +401,13 @@ export default function TripForm({ onGenerate, isLoading, onSelectSampleTrip, pr
     }
     let active = true;
     const timer = setTimeout(() => {
-      fetch(`/api/live-intel?city=${encodeURIComponent(targetCity.trim())}`)
-        .then((res) => (res.ok ? res.json() : null))
-        .then((data: LiveIntelResponse | null) => {
-          if (active && data && data.source === 'open-meteo-live') {
-            setLiveWeather(data);
-          }
-        })
-        .catch(() => {});
-
-      fetch(`/api/wiki-intel?city=${encodeURIComponent(targetCity.trim())}`)
-        .then((res) => (res.ok ? res.json() : null))
-        .then((data: WikiIntelResponse | null) => {
-          if (active) {
-            setWikiIntel(data && data.extract ? data : null);
-          }
-        })
-        .catch(() => {});
-    }, 450);
+      fetchLiveIntelCached(targetCity).then((data) => {
+        if (active && data) setLiveWeather(data);
+      });
+      fetchWikiIntelCached(targetCity).then((data) => {
+        if (active) setWikiIntel(data);
+      });
+    }, 400);
     return () => {
       active = false;
       clearTimeout(timer);
@@ -692,8 +682,9 @@ export default function TripForm({ onGenerate, isLoading, onSelectSampleTrip, pr
     { id: 'Oceania', label: 'Oceania', icon: '🦘', count: WORLD_CITIES_DATABASE.filter((c) => c.continent === 'Oceania').length },
   ], []);
 
-  // Instant 0ms filtering from curated 250+ database
+  // Instant 0ms filtering from curated 250+ database (only computed when dropdown is open)
   const filteredCuratedCities = useMemo(() => {
+    if (!showAutocomplete) return [];
     const query = destination?.trim().toLowerCase() || '';
 
     return WORLD_CITIES_DATABASE.filter((city) => {
@@ -728,35 +719,31 @@ export default function TripForm({ onGenerate, isLoading, onSelectSampleTrip, pr
         return matchName || matchCountry || matchAdmin || matchHighlight;
       }
       return true;
-    });
-  }, [destination, activeRegionFilter]);
+    }).slice(0, 45);
+  }, [destination, activeRegionFilter, showAutocomplete]);
 
-  // Debounced search for 1,000,000+ cities worldwide via /api/cities
+  // Debounced search for 1,000,000+ cities worldwide via /api/cities (cached + only when dropdown open)
   useEffect(() => {
-    if (!destination || destination.trim().length < 2) {
-      setCitySuggestions([]);
+    if (!showAutocomplete || !destination || destination.trim().length < 2) {
       return;
     }
 
+    let active = true;
     const timer = setTimeout(async () => {
       setIsSearchingCities(true);
       try {
-        const res = await fetch(`/api/cities?q=${encodeURIComponent(destination.trim())}`);
-        if (res.ok) {
-          const data = await res.json();
-          if (data.cities && Array.isArray(data.cities)) {
-            setCitySuggestions(data.cities);
-          }
-        }
-      } catch (err) {
-        console.warn('Cities API fetch error:', err);
+        const cities = await fetchCitiesCached<CitySuggestion>(destination);
+        if (active) setCitySuggestions(cities);
       } finally {
-        setIsSearchingCities(false);
+        if (active) setIsSearchingCities(false);
       }
     }, 250);
 
-    return () => clearTimeout(timer);
-  }, [destination]);
+    return () => {
+      active = false;
+      clearTimeout(timer);
+    };
+  }, [destination, showAutocomplete]);
 
   // Click outside to dismiss autocomplete
   useEffect(() => {

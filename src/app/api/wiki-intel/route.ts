@@ -24,6 +24,7 @@ export async function GET(req: NextRequest) {
         'User-Agent': 'WanderAI-TravelPlanner/1.0 (https://github.com/silentguyracer/AI-Travel-Planner)',
       },
       next: { revalidate: 86400 },
+      signal: AbortSignal.timeout(4000),
     });
 
     if (!res.ok) {
@@ -43,7 +44,11 @@ export async function GET(req: NextRequest) {
       pageUrl: data.content_urls?.desktop?.page,
     };
 
-    return NextResponse.json(payload);
+    return NextResponse.json(payload, {
+      headers: {
+        'Cache-Control': 'public, s-maxage=86400, stale-while-revalidate=604800',
+      },
+    });
   } catch {
     return NextResponse.json({ error: 'Wiki fetch failed' }, { status: 502 });
   }

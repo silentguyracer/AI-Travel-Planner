@@ -3,6 +3,7 @@
 import React, { useState, useEffect } from 'react';
 import { CloudSun, Sun, CloudRain, Wind, Droplets, Sunrise, Sunset, Clock, Radio, Loader2 } from 'lucide-react';
 import type { LiveIntelResponse } from '@/app/api/live-intel/route';
+import { fetchLiveIntelCached } from '@/lib/intelCache';
 
 interface WeatherWidgetProps {
   destination: string;
@@ -35,14 +36,12 @@ export default function WeatherWidget({ destination, duration }: WeatherWidgetPr
   useEffect(() => {
     let active = true;
     setLoading(true);
-    fetch(`/api/live-intel?city=${encodeURIComponent(destination)}`)
-      .then((res) => (res.ok ? res.json() : null))
-      .then((data: LiveIntelResponse | null) => {
-        if (active && data && data.source === 'open-meteo-live') {
+    fetchLiveIntelCached(destination)
+      .then((data) => {
+        if (active && data) {
           setLiveData(data);
         }
       })
-      .catch(() => {})
       .finally(() => {
         if (active) setLoading(false);
       });

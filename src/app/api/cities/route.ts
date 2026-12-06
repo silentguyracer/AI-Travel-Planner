@@ -47,6 +47,7 @@ export async function GET(request: NextRequest) {
     const res = await fetch(apiUrl, {
       signal: controller.signal,
       headers: { 'User-Agent': 'WanderAI-Travel-Planner/1.0' },
+      next: { revalidate: 86400 },
     });
     clearTimeout(timeoutId);
 

@@ -16,6 +16,7 @@ import {
 } from 'lucide-react';
 import { computeFlightTelemetry } from '@/lib/flightTelemetry';
 import type { LiveIntelResponse } from '@/app/api/live-intel/route';
+import { fetchLiveIntelCached } from '@/lib/intelCache';
 import { playPop, playChime } from '@/lib/interactiveAudio';
 
 interface DestinationCompareModalProps {
@@ -59,16 +60,12 @@ export default function DestinationCompareModal({
       setLoading(true);
       try {
         const [resA, resB] = await Promise.all([
-          cityA.trim().length >= 2
-            ? fetch(`/api/live-intel?city=${encodeURIComponent(cityA.trim())}`).then((r) => (r.ok ? r.json() : null))
-            : Promise.resolve(null),
-          cityB.trim().length >= 2
-            ? fetch(`/api/live-intel?city=${encodeURIComponent(cityB.trim())}`).then((r) => (r.ok ? r.json() : null))
-            : Promise.resolve(null),
+          fetchLiveIntelCached(cityA),
+          fetchLiveIntelCached(cityB),
         ]);
         if (active) {
-          setLiveA(resA?.source === 'open-meteo-live' ? resA : null);
-          setLiveB(resB?.source === 'open-meteo-live' ? resB : null);
+          setLiveA(resA);
+          setLiveB(resB);
         }
       } catch {
         // ignore
