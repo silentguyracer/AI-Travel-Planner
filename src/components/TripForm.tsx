@@ -390,6 +390,7 @@ export default function TripForm({ onGenerate, isLoading, onSelectSampleTrip, pr
     setSpecificInterests(parsed.specificInterests);
     setParsedBadges(parsed.summaryBadges);
     setShowAutocomplete(false);
+    showToast(`✨ Auto-filled plan for ${parsed.destination || 'your trip'}!`);
   };
 
   // Fetch live Open-Meteo weather + Wikipedia intel for active destination
@@ -442,6 +443,15 @@ export default function TripForm({ onGenerate, isLoading, onSelectSampleTrip, pr
   const [isAudioOn, setIsAudioOn] = useState(!isMuted());
   const [liveFxRates, setLiveFxRates] = useState<Record<string, number> | null>(null);
   const [overlappingHolidays, setOverlappingHolidays] = useState<HolidayMatch[]>([]);
+  const [uiMode, setUiMode] = useState<'simple' | 'pro'>('pro');
+  const [toastMsg, setToastMsg] = useState<string | null>(null);
+
+  const showToast = (msg: string) => {
+    setToastMsg(msg);
+    setTimeout(() => {
+      setToastMsg((prev) => (prev === msg ? null : prev));
+    }, 3200);
+  };
 
   // Fetch live FX rates once on mount (cached 30m)
   useEffect(() => {
@@ -860,9 +870,46 @@ export default function TripForm({ onGenerate, isLoading, onSelectSampleTrip, pr
 
       {/* Hero Heading */}
       <div className="relative mb-8 text-center max-w-2xl mx-auto">
-        <div className="inline-flex items-center gap-2 px-3 py-1 rounded-full bg-indigo-500/15 border border-indigo-500/30 text-indigo-300 text-xs font-bold mb-3">
-          <Sparkles className="w-3.5 h-3.5 text-indigo-400" />
-          <span>Next-Generation AI Travel Curator • 100,000+ Global Cities</span>
+        <div className="flex flex-wrap items-center justify-center gap-2 mb-3">
+          <div className="inline-flex items-center gap-2 px-3 py-1 rounded-full bg-indigo-500/15 border border-indigo-500/30 text-indigo-300 text-xs font-bold">
+            <Sparkles className="w-3.5 h-3.5 text-indigo-400" />
+            <span>Next-Generation AI Travel Curator • 100,000+ Global Cities</span>
+          </div>
+
+          {/* Beginner-Friendly Simple vs Pro Cockpit Toggle */}
+          <div className="inline-flex bg-white/5 p-0.5 rounded-full border border-white/15 text-[11px] font-bold">
+            <button
+              type="button"
+              onClick={() => {
+                playPop();
+                setUiMode('simple');
+                setRouteMode('single');
+                showToast('⚡ Switched to Simple & Fast Guided View');
+              }}
+              className={`px-3 py-1 rounded-full transition-all cursor-pointer ${
+                uiMode === 'simple'
+                  ? 'bg-emerald-600 text-white shadow-xs'
+                  : 'text-slate-400 hover:text-white'
+              }`}
+            >
+              ⚡ Simple &amp; Fast
+            </button>
+            <button
+              type="button"
+              onClick={() => {
+                playPop();
+                setUiMode('pro');
+                showToast('🎛️ Switched to Full Pro Cockpit');
+              }}
+              className={`px-3 py-1 rounded-full transition-all cursor-pointer ${
+                uiMode === 'pro'
+                  ? 'bg-indigo-600 text-white shadow-xs'
+                  : 'text-slate-400 hover:text-white'
+              }`}
+            >
+              🎛️ Pro Cockpit
+            </button>
+          </div>
         </div>
         <h1 className="text-3xl sm:text-4xl font-black text-white tracking-tight leading-tight">
           Where would you like to travel?
@@ -1016,7 +1063,8 @@ export default function TripForm({ onGenerate, isLoading, onSelectSampleTrip, pr
         )}
       </div>
 
-      {/* MakeMyTrip-Style 6 Category Mode Navigation Tabs */}
+      {/* MakeMyTrip-Style 6 Category Mode Navigation Tabs (Pro Cockpit) */}
+      {uiMode === 'pro' && (
       <div className="mb-8 pt-2">
         <div className="flex items-center justify-between mb-3">
           <span className="text-xs font-black uppercase tracking-wider text-slate-300 flex items-center gap-1.5">
@@ -1080,6 +1128,7 @@ export default function TripForm({ onGenerate, isLoading, onSelectSampleTrip, pr
           </div>
         )}
       </div>
+      )}
 
       <form onSubmit={handleSubmit} className="relative space-y-7">
         {/* 1. MakeMyTrip Commercial Flight Cockpit (Origin ➔ Destination) */}
@@ -1153,9 +1202,10 @@ export default function TripForm({ onGenerate, isLoading, onSelectSampleTrip, pr
             </div>
           </div>
 
-          {/* Two-Way Flight Pair Grid with Center Swap Button */}
-          <div className="grid grid-cols-1 lg:grid-cols-[1fr_auto_1fr] items-center gap-2 relative">
-            {/* Origin (From) */}
+          {/* Two-Way Flight Pair Grid with Center Swap Button (Pro) or Clean Single Search (Simple) */}
+          <div className={uiMode === 'pro' ? 'grid grid-cols-1 lg:grid-cols-[1fr_auto_1fr] items-center gap-2 relative' : 'relative'}>
+            {/* Origin (From) - Pro Cockpit only */}
+            {uiMode === 'pro' && (
             <div className="relative bg-white/5 border border-white/10 rounded-2xl p-3 focus-within:border-indigo-500/60 focus-within:ring-2 focus-within:ring-indigo-500/20 transition-all">
               <span className="block text-[10px] font-black uppercase tracking-widest text-slate-400 mb-1 flex items-center justify-between">
                 <span>From (Departure City)</span>
@@ -1194,7 +1244,10 @@ export default function TripForm({ onGenerate, isLoading, onSelectSampleTrip, pr
               </div>
             </div>
 
-            {/* Swap Button (⇄) */}
+            )}
+
+            {/* Swap Button (⇄) - Pro Cockpit only */}
+            {uiMode === 'pro' && (
             <div className="flex justify-center -my-1 lg:my-0 z-10">
               <button
                 type="button"
@@ -1205,6 +1258,7 @@ export default function TripForm({ onGenerate, isLoading, onSelectSampleTrip, pr
                 <Shuffle className="w-4 h-4" />
               </button>
             </div>
+            )}
 
             {/* Destination (To) */}
             <div className="relative bg-white/5 border border-white/10 rounded-2xl p-3 focus-within:border-indigo-500/60 focus-within:ring-2 focus-within:ring-indigo-500/20 transition-all">
@@ -2191,6 +2245,12 @@ export default function TripForm({ onGenerate, isLoading, onSelectSampleTrip, pr
           setShowAutocomplete(false);
         }}
       />
+      {/* Friendly Floating Toast Notification */}
+      {toastMsg && (
+        <div className="fixed bottom-6 left-1/2 -translate-x-1/2 z-50 px-4 py-2.5 rounded-2xl bg-slate-900/95 border border-indigo-500/40 text-white text-xs font-bold shadow-2xl backdrop-blur-md flex items-center gap-2 animate-in fade-in slide-in-from-bottom-3 duration-200">
+          <span>{toastMsg}</span>
+        </div>
+      )}
     </div>
   );
 }
