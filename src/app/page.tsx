@@ -7,7 +7,7 @@ import TripForm from '@/components/TripForm';
 import type { TabType } from '@/components/TripView';
 import { downloadMarkdownFile } from '@/lib/markdownExport';
 import { TripGenerationRequest, TripPlan } from '@/types/travel';
-import { getSavedTrips } from '@/lib/storage';
+import { getSavedTrips, fetchBackendTripByIdOrCode } from '@/lib/storage';
 import { SAMPLE_TRIPS } from '@/lib/sampleTrips';
 import { Sparkles, MapPin, Compass, AlertCircle, Calendar, Globe, Plane, Star, ArrowRight, ChevronLeft, ChevronRight } from 'lucide-react';
 import { decodeTripFromUrl } from '@/lib/shareUrl';
@@ -135,7 +135,20 @@ export default function Home() {
   }, [currentTrip]);
 
   useEffect(() => {
-    if (typeof window !== 'undefined' && window.location.hash.includes('trip=')) {
+    if (typeof window === 'undefined') return;
+
+    // 1. Check backend short-code share link (?code=WDR-XXXXXX)
+    const params = new URLSearchParams(window.location.search);
+    const shareCode = params.get('code');
+    if (shareCode) {
+      fetchBackendTripByIdOrCode(shareCode).then((loaded) => {
+        if (loaded) setCurrentTrip(loaded);
+      });
+      return;
+    }
+
+    // 2. Fallback to compressed URL hash (#trip=...)
+    if (window.location.hash.includes('trip=')) {
       const hash = window.location.hash.replace('#trip=', '');
       if (hash) {
         const decoded = decodeTripFromUrl(hash);

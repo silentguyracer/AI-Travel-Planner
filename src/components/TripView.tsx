@@ -55,7 +55,7 @@ import {
   FileText
 } from 'lucide-react';
 import confetti from 'canvas-confetti';
-import { saveTrip, isTripSaved, exportTripToJson } from '@/lib/storage';
+import { saveTrip, isTripSaved, exportTripToJson, syncTripToBackend, getCachedShareCode } from '@/lib/storage';
 import { downloadMarkdownFile } from '@/lib/markdownExport';
 import { CURRENCIES, SupportedCurrency, convertAmount, parseUsdAmount } from '@/lib/currency';
 import { generateShareableUrl } from '@/lib/shareUrl';
@@ -379,8 +379,20 @@ export default function TripView({ trip: initialTrip, onTripSavedChange, onNewPl
     handleSelectTab('itinerary');
   };
 
-  const handleShare = () => {
-    const shareUrl = generateShareableUrl(trip);
+  const handleShare = async () => {
+    let shareUrl = '';
+    const cachedCode = getCachedShareCode(trip.id);
+    if (cachedCode && typeof window !== 'undefined') {
+      shareUrl = `${window.location.origin}/?code=${cachedCode}`;
+    } else {
+      const code = await syncTripToBackend(trip);
+      if (code && typeof window !== 'undefined') {
+        shareUrl = `${window.location.origin}/?code=${code}`;
+      } else {
+        shareUrl = generateShareableUrl(trip);
+      }
+    }
+
     if (navigator.clipboard) {
       navigator.clipboard.writeText(shareUrl || window.location.href);
       setCopiedLink(true);
