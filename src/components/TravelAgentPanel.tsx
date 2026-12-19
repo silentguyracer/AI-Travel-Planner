@@ -1,8 +1,9 @@
 'use client';
 
 import React, { useState, useEffect, useCallback } from 'react';
-import { TripPlan } from '@/types/travel';
-import type { AgentVerificationReport } from '@/app/api/agent-verify/route';
+import { TripPlan, ItineraryDay } from '@/types/travel';
+import type { AgentVerificationReport, AgentCheckResult } from '@/app/api/agent-verify/route';
+import { optimizeDayActivities } from '@/lib/routeOptimizer';
 import {
   Bot,
   CheckCircle2,
@@ -12,17 +13,81 @@ import {
   ChevronDown,
   ChevronUp,
   Sparkles,
-  Loader2
+  Loader2,
+  Zap,
+  ArrowRight
 } from 'lucide-react';
 
 interface TravelAgentPanelProps {
   trip: TripPlan;
+  onJumpToTab?: (tabId: 'weather' | 'visa' | 'calendar' | 'budget' | 'map') => void;
+  onUpdateItinerary?: (updated: ItineraryDay[]) => void;
 }
 
-export default function TravelAgentPanel({ trip }: TravelAgentPanelProps) {
+export default function TravelAgentPanel({
+  trip,
+  onJumpToTab,
+  onUpdateItinerary,
+}: TravelAgentPanelProps) {
   const [report, setReport] = useState<AgentVerificationReport | null>(null);
   const [loading, setLoading] = useState<boolean>(true);
   const [isExpanded, setIsExpanded] = useState<boolean>(true);
+  const [agentActionNotice, setAgentActionNotice] = useState<string | null>(null);
+
+  const handleAutoOptimizeAllDays = () => {
+    if (!onUpdateItinerary) return;
+    let totalSavedKm = 0;
+    const optimizedDays = trip.itinerary.map((day) => {
+      if (!day.schedule || day.schedule.length <= 2) return day;
+      const res = optimizeDayActivities(day.schedule);
+      totalSavedKm += res.savedDistanceKm;
+      return {
+        ...day,
+        schedule: res.optimizedOrder,
+      };
+    });
+    onUpdateItinerary(optimizedDays);
+    setAgentActionNotice(
+      totalSavedKm > 0.1
+        ? `⚡ Agent optimized all ${trip.duration} days — saved ${totalSavedKm.toFixed(1)} km of transit!`
+        : `✓ All ${trip.duration} days are already in optimal TSP order!`
+    );
+    setTimeout(() => setAgentActionNotice(null), 4000);
+  };
+
+  const renderCheckAction = (chk: AgentCheckResult) => {
+    if (chk.key === 'route' && onUpdateItinerary) {
+      return (
+        <button
+          type="button"
+          onClick={handleAutoOptimizeAllDays}
+          className="mt-1.5 w-full py-1.5 px-2.5 rounded-xl bg-indigo-600/30 hover:bg-indigo-600/50 border border-indigo-400/30 text-indigo-200 hover:text-white text-[10px] font-bold flex items-center justify-center gap-1 transition-colors cursor-pointer"
+        >
+          <Zap className="w-3 h-3 text-amber-300" />
+          <span>Auto-Optimize All Days</span>
+        </button>
+      );
+    }
+    if (!onJumpToTab) return null;
+    const tabMap: Record<AgentCheckResult['key'], { tab: 'weather' | 'visa' | 'calendar' | 'budget'; label: string }> = {
+      weather: { tab: 'weather', label: 'View Live Forecast' },
+      visa: { tab: 'visa', label: 'View Entry Rules' },
+      holidays: { tab: 'calendar', label: 'Open Travel Calendar' },
+      route: { tab: 'calendar', label: 'View Schedule' },
+      budget: { tab: 'budget', label: 'Open Budget Blueprint' },
+    };
+    const target = tabMap[chk.key];
+    return (
+      <button
+        type="button"
+        onClick={() => onJumpToTab(target.tab)}
+        className="mt-1.5 w-full py-1.5 px-2.5 rounded-xl bg-white/5 hover:bg-white/10 border border-white/10 text-slate-300 hover:text-white text-[10px] font-bold flex items-center justify-center gap-1 transition-colors cursor-pointer"
+      >
+        <span>{target.label}</span>
+        <ArrowRight className="w-3 h-3" />
+      </button>
+    );
+  };
 
   const runAgentChecks = useCallback(async () => {
     setLoading(true);
@@ -159,12 +224,21 @@ export default function TravelAgentPanel({ trip }: TravelAgentPanelProps) {
                     <p className="text-[10px] text-slate-400 leading-snug">{chk.detail}</p>
                   </div>
 
-                  <div className="pt-2 border-t border-white/10 text-[10px] text-amber-200/90 flex items-start gap-1 leading-tight">
-                    <Sparkles className="w-3 h-3 text-amber-400 shrink-0 mt-0.5" />
-                    <span>{chk.actionTip}</span>
+                  <div className="pt-2 border-t border-white/10 text-[10px] text-amber-200/90 space-y-1.5 leading-tight">
+                    <div className="flex items-start gap-1">
+                      <Sparkles className="w-3 h-3 text-amber-400 shrink-0 mt-0.5" />
+                      <span>{chk.actionTip}</span>
+                    </div>
+                    {renderCheckAction(chk)}
                   </div>
                 </div>
               ))}
+        </div>
+      )}
+
+      {agentActionNotice && (
+        <div className="px-3.5 py-2 rounded-xl bg-emerald-500/20 border border-emerald-400/30 text-emerald-200 text-xs font-bold animate-in fade-in duration-200">
+          {agentActionNotice}
         </div>
       )}
     </div>

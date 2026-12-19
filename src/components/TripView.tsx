@@ -769,7 +769,11 @@ export default function TripView({ trip: initialTrip, onTripSavedChange, onNewPl
       <TripCollaborationPanel trip={trip} />
 
       {/* Autonomous Trip Agent — 5 Live Verification Checks Every Time */}
-      <TravelAgentPanel trip={trip} />
+      <TravelAgentPanel
+        trip={trip}
+        onJumpToTab={(tab) => handleSelectTab(tab)}
+        onUpdateItinerary={handleUpdateItinerary}
+      />
 
       {/* 🆕 Advanced Dashboard Row: Progress Ring + Score + Currency Ticker */}
       <div className="grid grid-cols-1 lg:grid-cols-3 gap-4">
