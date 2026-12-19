@@ -101,6 +101,7 @@ import FlightPricePredictor from './FlightPricePredictor';
 import SuitcaseTetrisVisualizer from './SuitcaseTetrisVisualizer';
 import DigitalNomadWorkationHub from './DigitalNomadWorkationHub';
 import TripCollaborationPanel from './TripCollaborationPanel';
+import type { NearbyPlaceItem } from '@/app/api/nearby-places/route';
 import { animateTabTransition, attachMagneticHover, animateSpringPop } from '@/lib/gsapAnimations';
 
 interface TripViewProps {
@@ -378,6 +379,57 @@ export default function TripView({ trip: initialTrip, onTripSavedChange, onNewPl
       if (onTripSavedChange) onTripSavedChange();
     }
     handleSelectTab('itinerary');
+  };
+
+  const handleAddNearbyPlaceToDay = (np: NearbyPlaceItem, dayNumber: number) => {
+    const newActivity = {
+      timeSlot: 'Afternoon' as const,
+      time: '04:00 PM',
+      activity: `Explore ${np.title}`,
+      locationName: np.title,
+      description: np.description,
+      cost: 'Free / Local Entry',
+      durationMin: 75,
+      transitInfo: `${np.distanceKm} km from city center`,
+      insiderTip: 'Discovered via WanderAI 10km Live Geo-Radar.',
+      tip: 'Check local opening hours before heading over.',
+      coordinates: { lat: np.lat, lng: np.lng },
+    };
+
+    const updatedItinerary = trip.itinerary.map((d) =>
+      d.day === dayNumber ? { ...d, schedule: [...d.schedule, newActivity] } : d
+    );
+
+    const alreadyInPlaces = trip.placesToVisit?.some(
+      (p) => p.name.toLowerCase() === np.title.toLowerCase()
+    );
+    const updatedPlaces = alreadyInPlaces
+      ? trip.placesToVisit
+      : [
+          ...(trip.placesToVisit || []),
+          {
+            name: np.title,
+            description: np.description,
+            category: 'landmark' as const,
+            rating: 4.7,
+            price: 'Varies',
+            bestTimeToVisit: 'Afternoon',
+            coordinates: { lat: np.lat, lng: np.lng },
+            address: `${trip.destination} (${np.distanceKm} km from center)`,
+            tags: ['Live Geo', 'Nearby Discovery'],
+          },
+        ];
+
+    const updatedTrip: TripPlan = {
+      ...trip,
+      itinerary: updatedItinerary,
+      placesToVisit: updatedPlaces,
+    };
+    setTrip(updatedTrip);
+    if (isSaved) {
+      saveTrip(updatedTrip);
+      if (onTripSavedChange) onTripSavedChange();
+    }
   };
 
   const handleShare = async () => {
@@ -1001,7 +1053,10 @@ export default function TripView({ trip: initialTrip, onTripSavedChange, onNewPl
           <PlacesList
             places={trip.placesToVisit || []}
             destinationName={trip.destination}
+            centerCoordinates={trip.centerCoordinates}
+            totalDays={trip.duration}
             onSelectPlace={handleSelectMapPoint}
+            onAddPlaceToDay={handleAddNearbyPlaceToDay}
           />
         )}
 

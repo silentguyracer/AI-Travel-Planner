@@ -2,18 +2,51 @@
 
 import React, { useState } from 'react';
 import { PlaceToVisit } from '@/types/travel';
-import { Star, MapPin, ExternalLink, Compass, Clock, Tag, Heart, Sparkles, Train, Lightbulb, Hourglass, Camera } from 'lucide-react';
+import { Star, MapPin, ExternalLink, Compass, Clock, Tag, Heart, Sparkles, Train, Lightbulb, Hourglass, Camera, Radio, Plus, Check, Loader2 } from 'lucide-react';
 import ActivityPhoto from './ActivityPhoto';
+import type { NearbyPlaceItem } from '@/app/api/nearby-places/route';
 
 interface PlacesListProps {
   places: PlaceToVisit[];
   destinationName: string;
+  centerCoordinates?: { lat: number; lng: number };
+  totalDays?: number;
   onSelectPlace?: (coords: { lat: number; lng: number; title: string }) => void;
+  onAddPlaceToDay?: (place: NearbyPlaceItem, dayNumber: number) => void;
 }
 
-export default function PlacesList({ places, destinationName, onSelectPlace }: PlacesListProps) {
+export default function PlacesList({
+  places,
+  destinationName,
+  centerCoordinates,
+  totalDays = 5,
+  onSelectPlace,
+  onAddPlaceToDay,
+}: PlacesListProps) {
   const [filterCategory, setFilterCategory] = useState<string>('all');
   const [favorites, setFavorites] = useState<Record<string, boolean>>({});
+  const [nearbyPlaces, setNearbyPlaces] = useState<NearbyPlaceItem[]>([]);
+  const [scanningNearby, setScanningNearby] = useState<boolean>(false);
+  const [hasScannedNearby, setHasScannedNearby] = useState<boolean>(false);
+  const [selectedAddDay, setSelectedAddDay] = useState<number>(1);
+  const [addedPageIds, setAddedPageIds] = useState<Record<number, boolean>>({});
+
+  const handleScanNearby = async () => {
+    if (!centerCoordinates) return;
+    setScanningNearby(true);
+    try {
+      const res = await fetch(
+        `/api/nearby-places?lat=${centerCoordinates.lat}&lng=${centerCoordinates.lng}`
+      );
+      if (res.ok) {
+        const data = await res.json();
+        setNearbyPlaces(Array.isArray(data?.places) ? data.places : []);
+        setHasScannedNearby(true);
+      }
+    } finally {
+      setScanningNearby(false);
+    }
+  };
 
   const toggleFavorite = (name: string) => {
     setFavorites((prev) => ({ ...prev, [name]: !prev[name] }));
@@ -58,8 +91,24 @@ export default function PlacesList({ places, destinationName, onSelectPlace }: P
           </p>
         </div>
 
-        {/* Filter Pills */}
-        <div className="flex items-center gap-1.5 overflow-x-auto pb-1 max-w-full scrollbar-none">
+        {/* Filter Pills + Live 10km Geo Scanner */}
+        <div className="flex items-center gap-2 flex-wrap">
+          {centerCoordinates && (
+            <button
+              type="button"
+              onClick={() => void handleScanNearby()}
+              disabled={scanningNearby}
+              className="px-3.5 py-1.5 rounded-xl bg-gradient-to-r from-indigo-600 to-violet-600 hover:from-indigo-500 hover:to-violet-500 text-white text-xs font-bold flex items-center gap-1.5 shadow-sm transition-all cursor-pointer disabled:opacity-50"
+            >
+              {scanningNearby ? (
+                <Loader2 className="w-3.5 h-3.5 animate-spin" />
+              ) : (
+                <Radio className="w-3.5 h-3.5 text-emerald-300" />
+              )}
+              <span>{hasScannedNearby ? 'Re-scan 10km Geo' : 'Scan 10km Nearby (Live Geo)'}</span>
+            </button>
+          )}
+          <div className="flex items-center gap-1.5 overflow-x-auto pb-1 max-w-full scrollbar-none">
           {categories.map((cat) => (
             <button
               key={cat}
@@ -73,8 +122,137 @@ export default function PlacesList({ places, destinationName, onSelectPlace }: P
               {cat}
             </button>
           ))}
+          </div>
         </div>
       </div>
+
+      {/* Live 10km Nearby Wikipedia Geosearch Results */}
+      {hasScannedNearby && (
+        <div className="bg-slate-900 text-white rounded-3xl p-5 sm:p-6 border border-indigo-500/30 shadow-xl space-y-4 animate-in fade-in duration-300">
+          <div className="flex flex-wrap items-center justify-between gap-3">
+            <div>
+              <div className="flex items-center gap-2">
+                <span className="w-2 h-2 rounded-full bg-emerald-400 animate-pulse" />
+                <span className="text-xs font-black uppercase tracking-wider text-indigo-300">
+                  Live Geo-Radar • 10km Radius around {destinationName}
+                </span>
+              </div>
+              <p className="text-xs text-slate-400 mt-0.5">
+                Real geocoded landmarks discovered via Wikipedia Geosearch — inject any stop into your itinerary
+              </p>
+            </div>
+
+            {onAddPlaceToDay && (
+              <div className="flex items-center gap-2 text-xs bg-white/5 px-3 py-1.5 rounded-xl border border-white/10">
+                <span className="text-slate-400 font-bold">Add to:</span>
+                <select
+                  value={selectedAddDay}
+                  onChange={(e) => setSelectedAddDay(Number(e.target.value))}
+                  className="bg-slate-900 text-white font-bold outline-none cursor-pointer"
+                >
+                  {Array.from({ length: totalDays }).map((_, i) => (
+                    <option key={i + 1} value={i + 1}>
+                      Day {i + 1}
+                    </option>
+                  ))}
+                </select>
+              </div>
+            )}
+          </div>
+
+          {nearbyPlaces.length === 0 ? (
+            <p className="text-xs text-slate-400 py-4 text-center">
+              No additional nearby landmarks returned for these coordinates.
+            </p>
+          ) : (
+            <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-3">
+              {nearbyPlaces.map((np) => {
+                const isAdded = Boolean(addedPageIds[np.pageId]);
+                return (
+                  <div
+                    key={np.pageId}
+                    className="p-3.5 rounded-2xl bg-white/[0.05] border border-white/10 flex flex-col justify-between gap-3 hover:border-indigo-400/50 transition-all"
+                  >
+                    <div className="flex items-start gap-3">
+                      {np.thumbnail ? (
+                        /* eslint-disable-next-line @next/next/no-img-element */
+                        <img
+                          src={np.thumbnail}
+                          alt={np.title}
+                          className="w-14 h-14 rounded-xl object-cover shrink-0 border border-white/15"
+                        />
+                      ) : (
+                        <div className="w-14 h-14 rounded-xl bg-indigo-500/20 border border-indigo-500/30 flex items-center justify-center shrink-0">
+                          <MapPin className="w-5 h-5 text-indigo-300" />
+                        </div>
+                      )}
+                      <div className="min-w-0">
+                        <h4 className="font-bold text-sm text-white truncate">{np.title}</h4>
+                        <span className="text-[10px] font-mono font-bold text-emerald-300">
+                          {np.distanceKm} km away
+                        </span>
+                        <p className="text-[11px] text-slate-400 line-clamp-2 mt-1 leading-snug">
+                          {np.description}
+                        </p>
+                      </div>
+                    </div>
+
+                    <div className="flex items-center justify-between gap-2 pt-2 border-t border-white/10">
+                      <div className="flex items-center gap-2">
+                        {onSelectPlace && (
+                          <button
+                            type="button"
+                            onClick={() =>
+                              onSelectPlace({ lat: np.lat, lng: np.lng, title: np.title })
+                            }
+                            className="text-[11px] font-bold text-sky-300 hover:text-sky-200 flex items-center gap-1 cursor-pointer"
+                          >
+                            <Compass className="w-3 h-3" /> Map
+                          </button>
+                        )}
+                        <a
+                          href={np.wikiUrl}
+                          target="_blank"
+                          rel="noreferrer"
+                          className="text-[11px] font-bold text-slate-400 hover:text-white flex items-center gap-0.5"
+                        >
+                          Wiki <ExternalLink className="w-2.5 h-2.5" />
+                        </a>
+                      </div>
+
+                      {onAddPlaceToDay && (
+                        <button
+                          type="button"
+                          disabled={isAdded}
+                          onClick={() => {
+                            onAddPlaceToDay(np, selectedAddDay);
+                            setAddedPageIds((prev) => ({ ...prev, [np.pageId]: true }));
+                          }}
+                          className={`px-2.5 py-1 rounded-lg text-[11px] font-bold flex items-center gap-1 transition-colors cursor-pointer ${
+                            isAdded
+                              ? 'bg-emerald-500/20 text-emerald-300 border border-emerald-500/30'
+                              : 'bg-indigo-600 hover:bg-indigo-500 text-white'
+                          }`}
+                        >
+                          {isAdded ? (
+                            <>
+                              <Check className="w-3 h-3" /> Added to Day {selectedAddDay}
+                            </>
+                          ) : (
+                            <>
+                              <Plus className="w-3 h-3" /> Add to Day {selectedAddDay}
+                            </>
+                          )}
+                        </button>
+                      )}
+                    </div>
+                  </div>
+                );
+              })}
+            </div>
+          )}
+        </div>
+      )}
 
       {/* Grid of Places */}
       <div className="grid grid-cols-1 md:grid-cols-2 gap-5">
