@@ -4,6 +4,7 @@ import React, { useState, useEffect, useCallback } from 'react';
 import { TripPlan, ItineraryDay } from '@/types/travel';
 import type { AgentVerificationReport, AgentCheckResult } from '@/app/api/agent-verify/route';
 import { optimizeDayActivities } from '@/lib/routeOptimizer';
+import { syncTripToBackend } from '@/lib/storage';
 import {
   Bot,
   CheckCircle2,
@@ -15,7 +16,9 @@ import {
   Sparkles,
   Loader2,
   Zap,
-  ArrowRight
+  ArrowRight,
+  Copy,
+  Check
 } from 'lucide-react';
 
 interface TravelAgentPanelProps {
@@ -33,6 +36,32 @@ export default function TravelAgentPanel({
   const [loading, setLoading] = useState<boolean>(true);
   const [isExpanded, setIsExpanded] = useState<boolean>(true);
   const [agentActionNotice, setAgentActionNotice] = useState<string | null>(null);
+  const [copiedReport, setCopiedReport] = useState<boolean>(false);
+
+  const handleCopyReport = async () => {
+    if (!report || !navigator.clipboard) return;
+    const lines = [
+      `🤖 **WanderAI Autonomous Trip Agent — 5-Check Report (${report.destination})**`,
+      `Score: ${report.overallScore}/100 (${report.passedCount}/5 Passed)`,
+      '',
+      ...report.checks.map(
+        (c) =>
+          `- **Check #${c.id} [${c.status.toUpperCase()}] ${c.title}:** ${c.summary}\n  Tip: ${c.actionTip}`
+      ),
+    ];
+    await navigator.clipboard.writeText(lines.join('\n')).catch(() => {});
+    setCopiedReport(true);
+    setTimeout(() => setCopiedReport(false), 2000);
+  };
+
+  const handleAutoOptimizeAndSync = async () => {
+    handleAutoOptimizeAllDays();
+    const code = await syncTripToBackend(trip);
+    if (code) {
+      setAgentActionNotice((prev) => `${prev ? prev + ' • ' : ''}Cloud Synced (${code})`);
+    }
+    void runAgentChecks();
+  };
 
   const handleAutoOptimizeAllDays = () => {
     if (!onUpdateItinerary) return;
@@ -169,7 +198,41 @@ export default function TravelAgentPanel({
           </div>
         </div>
 
-        <div className="flex items-center gap-2">
+        <div className="flex items-center gap-2 flex-wrap">
+          {onUpdateItinerary && (
+            <button
+              type="button"
+              onClick={() => void handleAutoOptimizeAndSync()}
+              disabled={loading}
+              className="px-3 py-1.5 rounded-xl bg-gradient-to-r from-indigo-600 to-violet-600 hover:from-indigo-500 hover:to-violet-500 text-white text-xs font-bold flex items-center gap-1.5 transition-all cursor-pointer shadow-md shadow-indigo-600/30 disabled:opacity-50"
+              title="Optimize all days via TSP, sync to cloud & re-verify 5 checks"
+            >
+              <Zap className="w-3.5 h-3.5 text-amber-300" />
+              <span>Optimize &amp; Sync</span>
+            </button>
+          )}
+
+          {report && (
+            <button
+              type="button"
+              onClick={() => void handleCopyReport()}
+              className="px-3 py-1.5 rounded-xl bg-white/5 hover:bg-white/10 border border-white/10 text-xs font-bold text-slate-200 flex items-center gap-1.5 transition-colors cursor-pointer"
+              title="Copy 5-Check Audit Report as Markdown"
+            >
+              {copiedReport ? (
+                <>
+                  <Check className="w-3.5 h-3.5 text-emerald-400" />
+                  <span className="text-emerald-300">Copied!</span>
+                </>
+              ) : (
+                <>
+                  <Copy className="w-3.5 h-3.5" />
+                  <span className="hidden sm:inline">Copy Report</span>
+                </>
+              )}
+            </button>
+          )}
+
           <button
             type="button"
             onClick={() => void runAgentChecks()}
