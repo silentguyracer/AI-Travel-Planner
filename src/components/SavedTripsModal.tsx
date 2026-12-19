@@ -8,6 +8,7 @@ import {
   fetchBackendTrips,
   getCachedShareCode,
   syncTripToBackend,
+  saveTrip,
   BackendTripSummary,
 } from '@/lib/storage';
 import {
@@ -23,7 +24,8 @@ import {
   Search,
   Check,
   Cloud,
-  Eye
+  Eye,
+  Copy
 } from 'lucide-react';
 
 interface SavedTripsModalProps {
@@ -231,6 +233,26 @@ export default function SavedTripsModal({
                   >
                     <span>Open Plan</span>
                     <ExternalLink className="w-3.5 h-3.5" />
+                  </button>
+
+                  <button
+                    onClick={() => {
+                      const cloned: TripPlan = {
+                        ...trip,
+                        id: `trip-${Date.now()}`,
+                        destination: `${trip.destination} (Copy)`,
+                        createdAt: new Date().toISOString(),
+                      };
+                      saveTrip(cloned);
+                      onRefreshList();
+                      fetchBackendTrips().then((records) => {
+                        if (records.length > 0) setBackendRecords(records);
+                      });
+                    }}
+                    title="Duplicate Trip"
+                    className="p-2 bg-white/5 hover:bg-white/10 text-slate-300 rounded-xl border border-white/10 transition-colors cursor-pointer"
+                  >
+                    <Copy className="w-4 h-4" />
                   </button>
 
                   <button

@@ -17,6 +17,10 @@ export interface LiveIntelResponse {
     emoji: string;
     isDay: boolean;
   };
+  airQuality?: {
+    usAqi: number;
+    label: 'Good' | 'Moderate' | 'Sensitive' | 'Unhealthy';
+  };
   daily: {
     date: string;
     tempMaxC: number;
@@ -101,15 +105,35 @@ export async function GET(req: NextRequest) {
       return NextResponse.json({ error: 'Location not found' }, { status: 404 });
     }
 
-    // 2. Fetch live forecast from Open-Meteo
+    // 2. Fetch live weather + air quality in parallel from Open-Meteo
     const forecastUrl = `https://api.open-meteo.com/v1/forecast?latitude=${lat}&longitude=${lng}&current=temperature_2m,relative_humidity_2m,apparent_temperature,is_day,weather_code,wind_speed_10m&daily=weather_code,temperature_2m_max,temperature_2m_min,sunrise,sunset,uv_index_max,precipitation_probability_max&timezone=auto&forecast_days=7`;
+    const aqiUrl = `https://air-quality-api.open-meteo.com/v1/air-quality?latitude=${lat}&longitude=${lng}&current=us_aqi`;
 
-    const weatherRes = await fetch(forecastUrl, {
-      next: { revalidate: 900 },
-      signal: AbortSignal.timeout(4500),
-    });
+    const [weatherRes, aqiRes] = await Promise.all([
+      fetch(forecastUrl, {
+        next: { revalidate: 900 },
+        signal: AbortSignal.timeout(4500),
+      }),
+      fetch(aqiUrl, {
+        next: { revalidate: 1800 },
+        signal: AbortSignal.timeout(3500),
+      }).catch(() => null),
+    ]);
+
     if (!weatherRes.ok) {
       throw new Error(`Open-Meteo weather failed: ${weatherRes.status}`);
+    }
+
+    let airQuality: LiveIntelResponse['airQuality'];
+    if (aqiRes && aqiRes.ok) {
+      const aqiData = await aqiRes.json().catch(() => null);
+      const rawAqi = aqiData?.current?.us_aqi;
+      if (typeof rawAqi === 'number') {
+        const usAqi = Math.round(rawAqi);
+        const label =
+          usAqi <= 50 ? 'Good' : usAqi <= 100 ? 'Moderate' : usAqi <= 150 ? 'Sensitive' : 'Unhealthy';
+        airQuality = { usAqi, label };
+      }
     }
 
     const w = await weatherRes.json();
@@ -152,6 +176,7 @@ export async function GET(req: NextRequest) {
         emoji: curDecoded.emoji,
         isDay: Boolean(cur.is_day ?? 1),
       },
+      airQuality,
       daily,
       source: 'open-meteo-live',
     };

@@ -17,12 +17,25 @@ import {
   Sun,
   Calendar,
   Save,
-  Loader2
+  Loader2,
+  CheckSquare,
+  Square,
+  Wind
 } from 'lucide-react';
 
 interface TripCollaborationPanelProps {
   trip: TripPlan;
 }
+
+const PRE_FLIGHT_ITEMS = [
+  { id: 'passport', label: 'Passport (6+ months validity) & Visa / eTA' },
+  { id: 'bookings', label: 'Flight & Hotel Confirmations Downloaded' },
+  { id: 'esim', label: 'Travel eSIM / Roaming & Offline Maps' },
+  { id: 'forex', label: 'Forex Card & Local Cash' },
+  { id: 'adapter', label: 'Universal Power Adapter & Power Bank' },
+  { id: 'insurance', label: 'Travel Medical Insurance Policy' },
+  { id: 'meds', label: 'Personal Medications & Prescriptions' },
+];
 
 export default function TripCollaborationPanel({ trip }: TripCollaborationPanelProps) {
   const [liveWeather, setLiveWeather] = useState<LiveIntelResponse | null>(null);
@@ -33,8 +46,37 @@ export default function TripCollaborationPanel({ trip }: TripCollaborationPanelP
   const [hasLiked, setHasLiked] = useState<boolean>(false);
   const [notes, setNotes] = useState<string>('');
   const [showNotes, setShowNotes] = useState<boolean>(false);
+  const [showChecklist, setShowChecklist] = useState<boolean>(false);
+  const [checkedItems, setCheckedItems] = useState<Record<string, boolean>>(() => {
+    if (typeof window !== 'undefined') {
+      try {
+        const raw = localStorage.getItem(`wanderai_checklist_${trip.id}`);
+        return raw ? JSON.parse(raw) : {};
+      } catch {
+        return {};
+      }
+    }
+    return {};
+  });
   const [savingNotes, setSavingNotes] = useState<boolean>(false);
   const [savedNotice, setSavedNotice] = useState<boolean>(false);
+
+  const toggleChecklistItem = (id: string) => {
+    setCheckedItems((prev) => {
+      const next = { ...prev, [id]: !prev[id] };
+      if (typeof window !== 'undefined') {
+        try {
+          localStorage.setItem(`wanderai_checklist_${trip.id}`, JSON.stringify(next));
+        } catch {
+          // ignore
+        }
+      }
+      return next;
+    });
+  };
+
+  const checkedCount = PRE_FLIGHT_ITEMS.filter((i) => checkedItems[i.id]).length;
+  const readinessPct = Math.round((checkedCount / PRE_FLIGHT_ITEMS.length) * 100);
 
   // Fetch live weather, holidays, and backend metadata
   useEffect(() => {
@@ -131,6 +173,13 @@ export default function TripCollaborationPanel({ trip }: TripCollaborationPanelP
             </span>
           )}
 
+          {liveWeather?.airQuality && (
+            <span className="inline-flex items-center gap-1 px-2.5 py-1 rounded-full bg-teal-500/15 text-teal-200 border border-teal-500/30 font-semibold">
+              <Wind className="w-3.5 h-3.5 text-teal-300" />
+              <span>AQI {liveWeather.airQuality.usAqi} ({liveWeather.airQuality.label})</span>
+            </span>
+          )}
+
           {rainMax >= 45 && (
             <span className="inline-flex items-center gap-1 px-2.5 py-1 rounded-full bg-indigo-500/20 text-indigo-200 border border-indigo-400/30 font-semibold">
               <Umbrella className="w-3.5 h-3.5 text-sky-300" />
@@ -175,6 +224,19 @@ export default function TripCollaborationPanel({ trip }: TripCollaborationPanelP
 
           <button
             type="button"
+            onClick={() => setShowChecklist(!showChecklist)}
+            className={`inline-flex items-center gap-1.5 px-3 py-1 rounded-xl border font-bold transition-all cursor-pointer ${
+              showChecklist
+                ? 'bg-emerald-600 text-white border-emerald-500'
+                : 'bg-white/5 hover:bg-white/10 border-white/10 text-emerald-300'
+            }`}
+          >
+            <CheckSquare className="w-3.5 h-3.5" />
+            <span>Checklist ({readinessPct}%)</span>
+          </button>
+
+          <button
+            type="button"
             onClick={() => setShowNotes(!showNotes)}
             className={`inline-flex items-center gap-1.5 px-3 py-1 rounded-xl border font-bold transition-all cursor-pointer ${
               showNotes
@@ -187,6 +249,49 @@ export default function TripCollaborationPanel({ trip }: TripCollaborationPanelP
           </button>
         </div>
       </div>
+
+      {/* Expandable Pre-Flight Readiness Checklist */}
+      {showChecklist && (
+        <div className="pt-3 border-t border-white/10 space-y-3 animate-in fade-in duration-200">
+          <div className="flex items-center justify-between text-xs">
+            <span className="font-bold text-emerald-300 flex items-center gap-1.5">
+              <CheckSquare className="w-3.5 h-3.5" />
+              Pre-Flight Readiness Checklist ({checkedCount}/{PRE_FLIGHT_ITEMS.length} Ready)
+            </span>
+            <span className="font-mono font-bold text-emerald-400">{readinessPct}%</span>
+          </div>
+          <div className="w-full h-1.5 bg-white/10 rounded-full overflow-hidden">
+            <div
+              className="h-full bg-gradient-to-r from-emerald-500 to-teal-400 transition-all duration-300"
+              style={{ width: `${readinessPct}%` }}
+            />
+          </div>
+          <div className="grid grid-cols-1 sm:grid-cols-2 gap-2 text-xs">
+            {PRE_FLIGHT_ITEMS.map((item) => {
+              const checked = Boolean(checkedItems[item.id]);
+              return (
+                <button
+                  key={item.id}
+                  type="button"
+                  onClick={() => toggleChecklistItem(item.id)}
+                  className={`p-2.5 rounded-xl border text-left flex items-center gap-2.5 transition-all cursor-pointer ${
+                    checked
+                      ? 'bg-emerald-500/15 border-emerald-500/30 text-emerald-200'
+                      : 'bg-white/5 hover:bg-white/10 border-white/10 text-slate-300'
+                  }`}
+                >
+                  {checked ? (
+                    <CheckSquare className="w-4 h-4 text-emerald-400 shrink-0" />
+                  ) : (
+                    <Square className="w-4 h-4 text-slate-500 shrink-0" />
+                  )}
+                  <span className={checked ? 'line-through opacity-80' : ''}>{item.label}</span>
+                </button>
+              );
+            })}
+          </div>
+        </div>
+      )}
 
       {/* Expandable Shared Cloud Trip Scratchpad */}
       {showNotes && (
