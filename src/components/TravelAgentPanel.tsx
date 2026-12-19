@@ -1,0 +1,172 @@
+'use client';
+
+import React, { useState, useEffect, useCallback } from 'react';
+import { TripPlan } from '@/types/travel';
+import type { AgentVerificationReport } from '@/app/api/agent-verify/route';
+import {
+  Bot,
+  CheckCircle2,
+  AlertTriangle,
+  ShieldAlert,
+  RefreshCw,
+  ChevronDown,
+  ChevronUp,
+  Sparkles,
+  Loader2
+} from 'lucide-react';
+
+interface TravelAgentPanelProps {
+  trip: TripPlan;
+}
+
+export default function TravelAgentPanel({ trip }: TravelAgentPanelProps) {
+  const [report, setReport] = useState<AgentVerificationReport | null>(null);
+  const [loading, setLoading] = useState<boolean>(true);
+  const [isExpanded, setIsExpanded] = useState<boolean>(true);
+
+  const runAgentChecks = useCallback(async () => {
+    setLoading(true);
+    try {
+      const res = await fetch('/api/agent-verify', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ trip }),
+      });
+      if (res.ok) {
+        const data = (await res.json()) as AgentVerificationReport;
+        setReport(data);
+      }
+    } catch {
+      // ignore
+    } finally {
+      setLoading(false);
+    }
+  }, [trip]);
+
+  // Automatically run all 5 Agent Checks every time trip loads or changes
+  useEffect(() => {
+    void runAgentChecks();
+  }, [runAgentChecks]);
+
+  const getStatusBadge = (status: 'pass' | 'advisory' | 'warning') => {
+    if (status === 'pass') {
+      return (
+        <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-[10px] font-black uppercase bg-emerald-500/20 text-emerald-300 border border-emerald-500/30">
+          <CheckCircle2 className="w-3 h-3" /> PASS
+        </span>
+      );
+    }
+    if (status === 'warning') {
+      return (
+        <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-[10px] font-black uppercase bg-rose-500/20 text-rose-300 border border-rose-500/30">
+          <ShieldAlert className="w-3 h-3" /> ALERT
+        </span>
+      );
+    }
+    return (
+      <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-[10px] font-black uppercase bg-amber-500/20 text-amber-300 border border-amber-500/30">
+        <AlertTriangle className="w-3 h-3" /> ADVISORY
+      </span>
+    );
+  };
+
+  return (
+    <div className="bg-gradient-to-br from-slate-900 via-[#10102c] to-indigo-950/90 text-white rounded-3xl p-5 sm:p-6 border border-indigo-500/30 shadow-xl space-y-4">
+      {/* Agent Header */}
+      <div className="flex flex-wrap items-center justify-between gap-3">
+        <div className="flex items-center gap-3">
+          <div className="w-10 h-10 rounded-2xl bg-gradient-to-tr from-indigo-500 to-violet-500 flex items-center justify-center shadow-lg shadow-indigo-500/25">
+            {loading ? (
+              <Loader2 className="w-5 h-5 text-white animate-spin" />
+            ) : (
+              <Bot className="w-5 h-5 text-white" />
+            )}
+          </div>
+          <div>
+            <div className="flex items-center gap-2 flex-wrap">
+              <h3 className="font-black text-sm sm:text-base text-white">
+                WanderAI Autonomous Trip Agent
+              </h3>
+              <span className="text-[10px] font-black px-2 py-0.5 rounded-full bg-indigo-500/25 text-indigo-200 border border-indigo-400/30">
+                5 LIVE CHECKS EVERY TIME
+              </span>
+              {report && !loading && (
+                <span className="text-[10px] font-black px-2 py-0.5 rounded-full bg-emerald-500/20 text-emerald-300 border border-emerald-500/30">
+                  Score: {report.overallScore}/100 ({report.passedCount}/5 Passed)
+                </span>
+              )}
+            </div>
+            <p className="text-xs text-slate-400 mt-0.5">
+              {loading
+                ? `Running 5 live verification checks for ${trip.destination}...`
+                : `Verified Weather/AQI, Visa Compliance, Holidays, Route Pacing & FX Budget for ${trip.destination}`}
+            </p>
+          </div>
+        </div>
+
+        <div className="flex items-center gap-2">
+          <button
+            type="button"
+            onClick={() => void runAgentChecks()}
+            disabled={loading}
+            className="px-3 py-1.5 rounded-xl bg-white/5 hover:bg-white/10 border border-white/10 text-xs font-bold text-indigo-200 flex items-center gap-1.5 transition-colors cursor-pointer disabled:opacity-50"
+          >
+            <RefreshCw className={`w-3.5 h-3.5 ${loading ? 'animate-spin' : ''}`} />
+            <span>Re-run 5 Checks</span>
+          </button>
+
+          <button
+            type="button"
+            onClick={() => setIsExpanded(!isExpanded)}
+            className="p-1.5 rounded-xl bg-white/5 hover:bg-white/10 border border-white/10 text-slate-300 transition-colors cursor-pointer"
+            title={isExpanded ? 'Collapse Agent Report' : 'Expand Agent Report'}
+          >
+            {isExpanded ? <ChevronUp className="w-4 h-4" /> : <ChevronDown className="w-4 h-4" />}
+          </button>
+        </div>
+      </div>
+
+      {/* 5 Checks Grid */}
+      {isExpanded && (
+        <div className="grid grid-cols-1 md:grid-cols-5 gap-3 pt-1">
+          {loading && !report
+            ? Array.from({ length: 5 }).map((_, i) => (
+                <div
+                  key={i}
+                  className="p-3.5 rounded-2xl bg-white/5 border border-white/10 animate-pulse space-y-2"
+                >
+                  <div className="h-3 w-16 bg-white/10 rounded" />
+                  <div className="h-4 w-3/4 bg-white/10 rounded" />
+                  <div className="h-3 w-full bg-white/5 rounded" />
+                </div>
+              ))
+            : report?.checks.map((chk) => (
+                <div
+                  key={chk.id}
+                  className="p-3.5 rounded-2xl bg-white/[0.04] hover:bg-white/[0.07] border border-white/10 transition-all flex flex-col justify-between gap-2"
+                >
+                  <div className="space-y-1.5">
+                    <div className="flex items-center justify-between gap-1">
+                      <span className="text-[10px] font-mono font-bold text-slate-400">
+                        CHECK #{chk.id}
+                      </span>
+                      {getStatusBadge(chk.status)}
+                    </div>
+                    <h4 className="font-bold text-xs text-white leading-snug">{chk.title}</h4>
+                    <p className="text-[11px] font-semibold text-indigo-200 leading-snug">
+                      {chk.summary}
+                    </p>
+                    <p className="text-[10px] text-slate-400 leading-snug">{chk.detail}</p>
+                  </div>
+
+                  <div className="pt-2 border-t border-white/10 text-[10px] text-amber-200/90 flex items-start gap-1 leading-tight">
+                    <Sparkles className="w-3 h-3 text-amber-400 shrink-0 mt-0.5" />
+                    <span>{chk.actionTip}</span>
+                  </div>
+                </div>
+              ))}
+        </div>
+      )}
+    </div>
+  );
+}

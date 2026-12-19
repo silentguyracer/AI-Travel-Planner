@@ -101,6 +101,7 @@ import FlightPricePredictor from './FlightPricePredictor';
 import SuitcaseTetrisVisualizer from './SuitcaseTetrisVisualizer';
 import DigitalNomadWorkationHub from './DigitalNomadWorkationHub';
 import TripCollaborationPanel from './TripCollaborationPanel';
+import TravelAgentPanel from './TravelAgentPanel';
 import type { NearbyPlaceItem } from '@/app/api/nearby-places/route';
 import { animateTabTransition, attachMagneticHover, animateSpringPop } from '@/lib/gsapAnimations';
 
@@ -766,6 +767,9 @@ export default function TripView({ trip: initialTrip, onTripSavedChange, onNewPl
 
       {/* Live Weather-Synced Readiness & Cloud Collaboration Panel */}
       <TripCollaborationPanel trip={trip} />
+
+      {/* Autonomous Trip Agent — 5 Live Verification Checks Every Time */}
+      <TravelAgentPanel trip={trip} />
 
       {/* 🆕 Advanced Dashboard Row: Progress Ring + Score + Currency Ticker */}
       <div className="grid grid-cols-1 lg:grid-cols-3 gap-4">
