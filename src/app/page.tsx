@@ -28,6 +28,7 @@ const SavedTripsModal = dynamic(() => import('@/components/SavedTripsModal'), { 
 const SampleTripsModal = dynamic(() => import('@/components/SampleTripsModal'), { ssr: false });
 const QuickTourModal = dynamic(() => import('@/components/QuickTourModal'), { ssr: false });
 const CommandPaletteModal = dynamic(() => import('@/components/CommandPaletteModal'), { ssr: false });
+const SystemStatusModal = dynamic(() => import('@/components/SystemStatusModal'), { ssr: false });
 
 const HERO_DESTINATIONS = [
   { name: 'Tokyo', country: 'Japan', emoji: '🗼', days: 5, gradient: 'from-rose-500 to-pink-600', img: 'https://images.unsplash.com/photo-1540959733332-eab4deabeeaf?w=400&q=80', highlight: 'Shibuya Crossing & Michelin Ramen' },
@@ -55,6 +56,7 @@ export default function Home() {
   const [isSampleModalOpen, setIsSampleModalOpen] = useState<boolean>(false);
   const [isTourOpen, setIsTourOpen] = useState<boolean>(false);
   const [isCommandPaletteOpen, setIsCommandPaletteOpen] = useState<boolean>(false);
+  const [isSystemStatusOpen, setIsSystemStatusOpen] = useState<boolean>(false);
   const [externalTabRequest, setExternalTabRequest] = useState<{ tab: TabType; nonce: number } | null>(null);
   const [activeDestIdx, setActiveDestIdx] = useState(0);
 
@@ -240,6 +242,7 @@ export default function Home() {
           theme={theme}
           onToggleTheme={handleToggleTheme}
           onOpenCommandPalette={() => setIsCommandPaletteOpen(true)}
+          onOpenSystemStatus={() => setIsSystemStatusOpen(true)}
         />
       </div>
 
@@ -608,6 +611,10 @@ export default function Home() {
         isTripActive={Boolean(currentTrip)}
         onSelectTripTab={(tabId) => setExternalTabRequest({ tab: tabId as TabType, nonce: Date.now() })}
         onExportMarkdown={currentTrip ? () => downloadMarkdownFile(currentTrip) : undefined}
+      />
+      <SystemStatusModal
+        isOpen={isSystemStatusOpen}
+        onClose={() => setIsSystemStatusOpen(false)}
       />
     </div>
   );

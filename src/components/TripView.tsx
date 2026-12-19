@@ -100,6 +100,7 @@ import AICopilotVoiceHUD from './AICopilotVoiceHUD';
 import FlightPricePredictor from './FlightPricePredictor';
 import SuitcaseTetrisVisualizer from './SuitcaseTetrisVisualizer';
 import DigitalNomadWorkationHub from './DigitalNomadWorkationHub';
+import TripCollaborationPanel from './TripCollaborationPanel';
 import { animateTabTransition, attachMagneticHover, animateSpringPop } from '@/lib/gsapAnimations';
 
 interface TripViewProps {
@@ -710,6 +711,9 @@ export default function TripView({ trip: initialTrip, onTripSavedChange, onNewPl
         onOpenCalendar={() => handleSelectTab('calendar')}
         onOpenMap={() => handleSelectTab('map')}
       />
+
+      {/* Live Weather-Synced Readiness & Cloud Collaboration Panel */}
+      <TripCollaborationPanel trip={trip} />
 
       {/* 🆕 Advanced Dashboard Row: Progress Ring + Score + Currency Ticker */}
       <div className="grid grid-cols-1 lg:grid-cols-3 gap-4">

@@ -1,7 +1,7 @@
 'use client';
 
 import React from 'react';
-import { Compass, Bookmark, Key, Sparkles, HelpCircle, Home, ArrowLeft, Moon, Sun, Search } from 'lucide-react';
+import { Compass, Bookmark, Key, Sparkles, HelpCircle, Home, ArrowLeft, Moon, Sun, Search, Activity } from 'lucide-react';
 import { getSavedTrips, getUserSettings } from '@/lib/storage';
 
 interface HeaderProps {
@@ -15,6 +15,7 @@ interface HeaderProps {
   theme?: 'dark' | 'light';
   onToggleTheme?: () => void;
   onOpenCommandPalette?: () => void;
+  onOpenSystemStatus?: () => void;
 }
 
 export default function Header({
@@ -28,6 +29,7 @@ export default function Header({
   theme = 'dark',
   onToggleTheme,
   onOpenCommandPalette,
+  onOpenSystemStatus,
 }: HeaderProps) {
   const hasCustomKey = typeof window !== 'undefined'
     ? Boolean(getUserSettings().openaiApiKey || getUserSettings().googleMapsApiKey)
@@ -108,6 +110,23 @@ export default function Header({
                 <span>Home</span>
               </button>
             </div>
+          )}
+
+          {/* 📡 Live Backend System & API Telemetry */}
+          {onOpenSystemStatus && (
+            <button
+              type="button"
+              onClick={onOpenSystemStatus}
+              className={`hidden md:inline-flex items-center gap-1.5 px-2.5 py-1.5 rounded-xl text-xs font-bold border transition-all cursor-pointer hover:scale-105 active:scale-95 ${
+                isDark
+                  ? 'bg-white/5 hover:bg-white/10 border-white/15 text-emerald-300'
+                  : 'bg-emerald-50 hover:bg-emerald-100 border-emerald-200 text-emerald-700'
+              }`}
+              title="Live Backend & API Telemetry"
+            >
+              <Activity className="w-3.5 h-3.5 text-emerald-400" />
+              <span className="text-[11px]">Status</span>
+            </button>
           )}
 
           {/* ⌘K Command Palette Trigger */}
