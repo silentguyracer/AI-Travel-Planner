@@ -52,7 +52,8 @@ import {
   Luggage,
   Laptop,
   Mic,
-  FileText
+  FileText,
+  Undo2
 } from 'lucide-react';
 import confetti from 'canvas-confetti';
 import { saveTrip, isTripSaved, exportTripToJson, syncTripToBackend, getCachedShareCode } from '@/lib/storage';
@@ -214,12 +215,29 @@ const ALL_TABS: TabItem[] = [
 
 export default function TripView({ trip: initialTrip, onTripSavedChange, onNewPlanClick, externalTabRequest }: TripViewProps) {
   const [trip, setTrip] = useState<TripPlan>(initialTrip);
+  const [tripHistory, setTripHistory] = useState<TripPlan[]>([]);
   const [prevTripId, setPrevTripId] = useState<string>(initialTrip.id);
 
   if (initialTrip.id !== prevTripId) {
     setPrevTripId(initialTrip.id);
     setTrip(initialTrip);
+    setTripHistory([]);
   }
+
+  const pushSnapshot = (snapshot: TripPlan) => {
+    setTripHistory((prev) => [snapshot, ...prev].slice(0, 10));
+  };
+
+  const handleUndoTrip = () => {
+    if (tripHistory.length === 0) return;
+    const [previous, ...rest] = tripHistory;
+    setTripHistory(rest);
+    setTrip(previous);
+    if (isSaved) {
+      saveTrip(previous);
+      if (onTripSavedChange) onTripSavedChange();
+    }
+  };
 
   const [activeTab, setActiveTab] = useState<TabType>('itinerary');
   const [activeCategory, setActiveCategory] = useState<TabCategory>('schedule');
@@ -357,6 +375,7 @@ export default function TripView({ trip: initialTrip, onTripSavedChange, onNewPl
   };
 
   const handleUpdateItinerary = (updatedSchedule: ItineraryDay[]) => {
+    pushSnapshot(trip);
     const updatedTrip: TripPlan = {
       ...trip,
       itinerary: updatedSchedule,
@@ -369,6 +388,7 @@ export default function TripView({ trip: initialTrip, onTripSavedChange, onNewPl
   };
 
   const handleAddDayTrip = (newDay: ItineraryDay) => {
+    pushSnapshot(trip);
     const updatedTrip: TripPlan = {
       ...trip,
       duration: trip.duration + 1,
@@ -383,6 +403,7 @@ export default function TripView({ trip: initialTrip, onTripSavedChange, onNewPl
   };
 
   const handleAddNearbyPlaceToDay = (np: NearbyPlaceItem, dayNumber: number) => {
+    pushSnapshot(trip);
     const newActivity = {
       timeSlot: 'Afternoon' as const,
       time: '04:00 PM',
@@ -725,6 +746,17 @@ export default function TripView({ trip: initialTrip, onTripSavedChange, onNewPl
                 <FileText className="w-3.5 h-3.5" />
                 <span>.MD Brief</span>
               </button>
+
+              {tripHistory.length > 0 && (
+                <button
+                  onClick={handleUndoTrip}
+                  title={`Undo last itinerary change (${tripHistory.length} snapshot${tripHistory.length > 1 ? 's' : ''} saved)`}
+                  className="p-2 bg-amber-500/20 hover:bg-amber-500/30 border border-amber-400/30 rounded-xl text-amber-200 backdrop-blur-md transition-colors flex items-center justify-center gap-1 text-xs font-semibold cursor-pointer"
+                >
+                  <Undo2 className="w-3.5 h-3.5" />
+                  <span>Undo ({tripHistory.length})</span>
+                </button>
+              )}
             </div>
 
             {/* Plan Another Button */}

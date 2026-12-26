@@ -3,6 +3,7 @@
 import React, { useEffect, useRef, useState, useCallback } from 'react';
 import { TrendingUp, TrendingDown, RefreshCw, Coins } from 'lucide-react';
 import { gsap } from 'gsap';
+import { fetchFxRatesCached } from '@/lib/intelCache';
 
 interface CurrencyRate {
   code: string;
@@ -36,11 +37,32 @@ export default function LiveCurrencyTicker({
   baseAmount = 1,
 }: LiveCurrencyTickerProps) {
   const [rates, setRates] = useState<CurrencyRate[]>(BASE_RATES);
+  const [customAmount, setCustomAmount] = useState<number>(baseAmount);
+  const [isLiveSource, setIsLiveSource] = useState<boolean>(false);
   const [lastUpdated, setLastUpdated] = useState<Date>(new Date());
   const [isRefreshing, setIsRefreshing] = useState(false);
   const tickerRef = useRef<HTMLDivElement | null>(null);
   const wrapperRef = useRef<HTMLDivElement | null>(null);
   const rateRefs = useRef<(HTMLSpanElement | null)[]>([]);
+
+  // Load real live FX rates from /api/fx-rates on mount
+  useEffect(() => {
+    let active = true;
+    fetchFxRatesCached().then((res) => {
+      if (!active || !res?.rates) return;
+      setIsLiveSource(res.source === 'live-fx');
+      setRates((prev) =>
+        prev.map((item) => {
+          const liveVal = res.rates[item.code];
+          return typeof liveVal === 'number' ? { ...item, rate: liveVal } : item;
+        })
+      );
+      setLastUpdated(new Date());
+    });
+    return () => {
+      active = false;
+    };
+  }, []);
 
   // Simulate small live fluctuations
   const jitterRates = useCallback(() => {
@@ -114,12 +136,20 @@ export default function LiveCurrencyTicker({
       className="bg-slate-950/80 backdrop-blur-md rounded-2xl border border-slate-700/60 overflow-hidden shadow-xl"
     >
       {/* Header Bar */}
-      <div className="px-4 py-2 flex items-center justify-between border-b border-slate-800/60">
+      <div className="px-4 py-2 flex items-center justify-between gap-2 border-b border-slate-800/60">
         <div className="flex items-center gap-2">
-          <Coins className="w-3.5 h-3.5 text-amber-400" />
+          <Coins className="w-3.5 h-3.5 text-amber-400 shrink-0" />
           <span className="text-[10px] font-black uppercase tracking-widest text-slate-300">
-            Live Exchange · 1 {baseCurrency} =
+            {isLiveSource ? 'Live FX' : 'Exchange'} ·
           </span>
+          <input
+            type="number"
+            min={1}
+            value={customAmount}
+            onChange={(e) => setCustomAmount(Math.max(1, Number(e.target.value) || 1))}
+            className="w-14 px-1.5 py-0.5 rounded bg-white/10 border border-white/15 text-[11px] font-bold text-white text-center outline-none"
+          />
+          <span className="text-[10px] font-black text-slate-300">{baseCurrency} =</span>
         </div>
         <div className="flex items-center gap-2">
           <span className="text-[9px] text-slate-500 font-medium">
@@ -142,7 +172,7 @@ export default function LiveCurrencyTicker({
           className="flex items-center gap-0 w-max"
         >
           {displayRates.map((rate, i) => {
-            const convertedAmount = (baseAmount * rate.rate).toFixed(rate.rate > 10 ? 0 : 2);
+            const convertedAmount = (customAmount * rate.rate).toFixed(rate.rate > 10 ? 0 : 2);
             const isUp = rate.change >= 0;
 
             return (
