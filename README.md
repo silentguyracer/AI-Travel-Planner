@@ -305,6 +305,14 @@ npm run dev
 
 Visit [http://localhost:3000](http://localhost:3000) in your browser.
 
+### 5. Run Tests
+Unit tests for the pure libraries in `src/lib` use Node's built-in test runner
+(no extra test dependency). They require Node.js 22+:
+
+```bash
+npm test
+```
+
 ---
 
 ## ⚙️ Environment Variables

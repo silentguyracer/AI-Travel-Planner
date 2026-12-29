@@ -1,4 +1,4 @@
-import { TripPlan } from '@/types/travel';
+import type { TripPlan } from '@/types/travel';
 
 /**
  * Encodes a TripPlan into a URL-safe base64 string
