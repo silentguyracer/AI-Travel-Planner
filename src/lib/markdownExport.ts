@@ -1,4 +1,4 @@
-import { TripPlan } from '@/types/travel';
+import type { TripPlan } from '@/types/travel';
 
 export function tripToMarkdown(trip: TripPlan): string {
   const lines: string[] = [];
