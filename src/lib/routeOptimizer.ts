@@ -1,4 +1,4 @@
-import { ItineraryActivity } from '@/types/travel';
+import type { ItineraryActivity } from '@/types/travel';
 
 /**
  * Calculates Haversine distance in kilometers between two GPS coordinates
