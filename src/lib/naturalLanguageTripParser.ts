@@ -1,5 +1,5 @@
-import { BudgetTier, CompanionType, TravelStyle } from '@/types/travel';
-import { WORLD_CITIES_DATABASE } from '@/lib/worldCities';
+import type { BudgetTier, CompanionType, TravelStyle } from '@/types/travel';
+import { WORLD_CITIES_DATABASE } from './worldCities.ts';
 
 export interface ParsedNaturalTrip {
   destination: string;
