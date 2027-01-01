@@ -1,4 +1,4 @@
-import { TripPlan } from '@/types/travel';
+import type { TripPlan } from '@/types/travel';
 
 export function generateICS(trip: TripPlan, startDate: Date = new Date()): string {
   const pad = (n: number) => (n < 10 ? `0${n}` : `${n}`);
