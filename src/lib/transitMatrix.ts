@@ -1,5 +1,5 @@
-import { ItineraryActivity } from '@/types/travel';
-import { calculateHaversineDistance } from './routeOptimizer';
+import type { ItineraryActivity } from '@/types/travel';
+import { calculateHaversineDistance } from './routeOptimizer.ts';
 
 export interface TransitStep {
   fromActivity: string;
