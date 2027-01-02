@@ -104,7 +104,11 @@ export async function fetchCitiesCached<T = unknown>(query: string): Promise<T[]
     .then((res) => (res.ok ? res.json() : null))
     .then((data) => {
       const list = Array.isArray(data?.cities) ? data.cities : [];
-      citiesCache.set(key, { data: list, expiresAt: Date.now() + CITIES_TTL_MS });
+      // Only cache a well-formed response; an HTTP error or malformed
+      // payload must not blank this query for the whole TTL.
+      if (Array.isArray(data?.cities)) {
+        citiesCache.set(key, { data: list, expiresAt: Date.now() + CITIES_TTL_MS });
+      }
       return list;
     })
     .catch(() => [])
